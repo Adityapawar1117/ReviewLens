@@ -22,3 +22,18 @@ Fill in or change anything marked **CHECK**. The agent should treat this file as
 | Limits | 10 MB upload, 20,000 rows | Keeps a laptop responsive | |
 | Caching | Hash-keyed JSON files in `.cache/` | No extra service | |
 | Logging | `logging`, no raw review text | Privacy | |
+
+## Clarifications
+
+1. **Python Version**: Target Python 3.12 (`.venv` rebuilt with 3.12).
+2. **No-Digits Rule & Text KPIs**: Applies only to claim text written by the LLM. Section titles, fixed app text, and tables are not checked. Any date, date range, or model name that must appear in claim text must come from a text KPI placeholder (unit `"text"`), such as `dataset.date_start`, `dataset.date_end`, and `method.sentiment_model`. Digits inside placeholders are permitted.
+3. **Settled CHECK Items**:
+   - **LLM**: Ollama with `llama3.1:8b` (installed and tested).
+   - **Demo Dataset**: Use `data/sample_reviews.csv` for now; a real dataset will be chosen before Phase 10.
+4. **Priority Matrix Median & Edge Cases**:
+   - With an even number of eligible aspects, use the mean of the two middle values.
+   - If all values are equal, all count as high frequency.
+   - With fewer than two eligible aspects, show no quadrants, only the table with an explanatory note.
+5. **Clause Splitting Rules**:
+   - Split on `.`, `!`, `?`, `;`, `:`, newlines, spaced dashes, and contrast words from the architecture document (`but`, `however`, `although`, `though`, `whereas`).
+   - Do not split on decimal points (e.g. `4.5`).
