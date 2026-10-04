@@ -16,7 +16,11 @@ from core.contracts import ProcessingStatus, ReviewRecord
 from preprocessing.cleaner import clean_text
 from preprocessing.deduplicator import deduplicate_reviews, normalize_for_dedup
 from preprocessing.pii import redact_pii
-from preprocessing.status_tracker import process_records
+from preprocessing.status_tracker import (
+    is_mostly_non_latin,
+    process_records,
+    should_skip_as_non_english,
+)
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -548,13 +552,16 @@ class TestProcessRecordsFixtures:
             "बहुत अच्छा साउंड है और बैटरी भी अच्छी चलती है"
         )
         records = [make_record("R1", hindi_text)]
-        # process_records reads settings; exclude_non_english defaults to True
         processed, _ = process_records(records)
         r = processed[0]
-        # If langdetect detects non-English with p>=0.90 and letters>=20
+        # Non-Latin script → Rule 1: skip when lang != "en" and prob >= 0.90.
+        # If langdetect fires confidently, the row must be SKIPPED.
         if r.processing_status == ProcessingStatus.SKIPPED:
-            assert r.status_reason == "non-English"
-        # If the model isn't confident enough (edge case), it stays VALID — acceptable.
+            assert r.status_reason is not None
+            assert r.status_reason.startswith("non-English ("), (
+                f"Expected reason starting with 'non-English (', got {r.status_reason!r}"
+            )
+        # If langdetect is not confident enough (edge case), VALID is acceptable.
 
     def test_status_reason_appended_not_overwritten(self):
         """record_row_status must keep the first status and append subsequent reasons."""
@@ -629,7 +636,7 @@ class TestSampleDataAssertions:
         assert pii["HANDLE"] == 1, f"Expected HANDLE=1, got {pii['HANDLE']}"
 
     def test_d018_skipped_as_non_english(self, sample_processed):
-        """Row D018 must be marked SKIPPED with reason 'non-English'."""
+        """Row D018 (Devanagari) must be marked SKIPPED with a non-English reason."""
         processed, _ = sample_processed
         by_id = {r.review_id: r for r in processed}
         assert "D018" in by_id, "Row D018 not found in processed records"
@@ -637,12 +644,13 @@ class TestSampleDataAssertions:
         assert r.processing_status == ProcessingStatus.SKIPPED, (
             f"D018 status={r.processing_status}, expected SKIPPED"
         )
-        assert r.status_reason == "non-English", (
-            f"D018 reason={r.status_reason!r}, expected 'non-English'"
+        assert r.status_reason is not None
+        assert r.status_reason.startswith("non-English ("), (
+            f"D018 reason={r.status_reason!r}, expected to start with 'non-English ('"
         )
 
     def test_d022_skipped_as_non_english(self, sample_processed):
-        """Row D022 must be marked SKIPPED with reason 'non-English'."""
+        """Row D022 (Devanagari) must be marked SKIPPED with a non-English reason."""
         processed, _ = sample_processed
         by_id = {r.review_id: r for r in processed}
         assert "D022" in by_id, "Row D022 not found in processed records"
@@ -650,15 +658,138 @@ class TestSampleDataAssertions:
         assert r.processing_status == ProcessingStatus.SKIPPED, (
             f"D022 status={r.processing_status}, expected SKIPPED"
         )
-        assert r.status_reason == "non-English", (
-            f"D022 reason={r.status_reason!r}, expected 'non-English'"
+        assert r.status_reason is not None
+        assert r.status_reason.startswith("non-English ("), (
+            f"D022 reason={r.status_reason!r}, expected to start with 'non-English ('"
         )
 
+    def test_no_s_prefix_rows_skipped_as_non_english(self, sample_processed):
+        """None of the 300 clean S-prefix rows must be skipped as non-English.
+
+        S0080 and S0098 contain the English text 'Battery gets weaker every week.'
+        and must NOT be dropped by the language filter even if langdetect
+        misidentifies them as Afrikaans at low word count.
+        """
+        processed, _ = sample_processed
+        s_skipped = [
+            r for r in processed
+            if r.review_id.startswith("S")
+            and r.processing_status == ProcessingStatus.SKIPPED
+        ]
+        # Report what happened for observability
+        if s_skipped:
+            details = [(r.review_id, r.language, r.status_reason) for r in s_skipped]
+            pytest.fail(
+                f"Expected 0 S-prefix rows skipped as non-English, got {len(s_skipped)}: "
+                f"{details}"
+            )
+        assert len(s_skipped) == 0
+
     def test_skipped_rows_have_non_english_reason(self, sample_processed):
-        """All SKIPPED rows must have status_reason == 'non-English'."""
+        """All SKIPPED rows must have a status_reason starting with 'non-English ('."""
         processed, _ = sample_processed
         skipped = [r for r in processed if r.processing_status == ProcessingStatus.SKIPPED]
         for r in skipped:
-            assert r.status_reason == "non-English", (
+            assert r.status_reason is not None, (
+                f"Row {r.review_id} is SKIPPED but has no status_reason"
+            )
+            assert r.status_reason.startswith("non-English ("), (
                 f"Row {r.review_id} is SKIPPED but reason={r.status_reason!r}"
             )
+
+
+# ===========================================================================
+# 6. Language filter helpers — unit tests
+# ===========================================================================
+
+class TestIsMostlyNonLatin:
+    """Tests for preprocessing/status_tracker.py::is_mostly_non_latin."""
+
+    def test_ascii_english_is_latin(self):
+        assert is_mostly_non_latin("Battery gets weaker every week.") is False
+
+    def test_accented_latin_is_latin(self):
+        assert is_mostly_non_latin("La batería dura muy poco") is False
+
+    def test_devanagari_is_non_latin(self):
+        # Devanagari: बहुत अच्छा साउंड
+        assert is_mostly_non_latin("बहुत अच्छा साउंड है") is True
+
+    def test_arabic_is_non_latin(self):
+        assert is_mostly_non_latin("هذا منتج جيد جداً") is True
+
+    def test_mixed_mostly_latin(self):
+        # Latin word + a few Devanagari chars — Latin should dominate
+        assert is_mostly_non_latin("great product") is False
+
+    def test_empty_string_is_not_non_latin(self):
+        assert is_mostly_non_latin("") is False
+
+    def test_punctuation_only_is_not_non_latin(self):
+        assert is_mostly_non_latin("...!!! ???") is False
+
+
+class TestShouldSkipAsNonEnglish:
+    """Tests for preprocessing/status_tracker.py::should_skip_as_non_english."""
+
+    # --- Rule 3: always keep ---
+
+    def test_english_detection_kept(self):
+        assert should_skip_as_non_english("en", 0.99, "Great product") is False
+
+    def test_unknown_language_kept(self):
+        assert should_skip_as_non_english("unknown", 0.95, "Some text") is False
+
+    def test_empty_text_kept(self):
+        assert should_skip_as_non_english("hi", 0.99, "") is False
+
+    # --- Rule 1: non-Latin script ---
+
+    def test_devanagari_at_0_90_skipped(self):
+        """Non-Latin script at p=0.90 must be skipped."""
+        hindi = "बहुत अच्छा साउंड है और बैटरी भी अच्छी चलती है"
+        assert should_skip_as_non_english("hi", 0.90, hindi) is True
+
+    def test_devanagari_below_0_90_kept(self):
+        """Non-Latin script below p=0.90 must be kept."""
+        hindi = "बहुत अच्छा साउंड है और बैटरी भी अच्छी चलती है"
+        assert should_skip_as_non_english("hi", 0.89, hindi) is False
+
+    # --- Rule 2: Latin script ---
+
+    def test_short_latin_text_kept_even_if_non_english(self):
+        """'Battery gets weaker every week.' has only 5 words — kept regardless of lang."""
+        assert should_skip_as_non_english("af", 0.99, "Battery gets weaker every week.") is False
+
+    def test_long_spanish_no_stopwords_skipped(self):
+        """A long Spanish sentence with no English stopwords and p>=0.99 must be skipped."""
+        spanish = "La batería dura muy poco y el sonido es regular en todos los sentidos"
+        # 13 words, all Spanish, no English stopwords
+        assert should_skip_as_non_english("es", 0.99, spanish) is True
+
+    def test_latin_text_with_english_stopword_kept(self):
+        """A Latin-script text containing 'the', 'and', etc. must always be kept."""
+        # Even with p=1.0 and many words, one English stopword anchors it.
+        text = "La qualité est très bonne and the sound is clear pour le prix"
+        assert should_skip_as_non_english("fr", 1.0, text) is False
+
+    def test_latin_text_below_0_99_kept(self):
+        """Latin-script text at p=0.98 must be kept (threshold is 0.99)."""
+        spanish = "La batería dura muy poco y el sonido es regular en todos los sentidos"
+        assert should_skip_as_non_english("es", 0.98, spanish) is False
+
+    def test_latin_exactly_7_words_kept(self):
+        """Latin text with exactly 7 words (< 8) must be kept under Rule 2."""
+        text = "La batería dura muy poco y regular"  # 7 words
+        assert should_skip_as_non_english("es", 1.0, text) is False
+
+    def test_latin_exactly_8_words_eligible(self):
+        """Latin text with exactly 8 words and p=1.0, no stopwords → skipped."""
+        text = "La batería dura muy poco y el sonido"  # 8 words
+        assert should_skip_as_non_english("es", 1.0, text) is True
+
+    def test_english_stopword_i_keeps_text(self):
+        """Single-letter stopword 'i' (whole word) must anchor as English."""
+        text = "i think this product is good quality overall sound performance excellent"
+        assert should_skip_as_non_english("af", 1.0, text) is False
+
