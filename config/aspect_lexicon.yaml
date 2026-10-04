@@ -1,0 +1,30 @@
+# Aspect lexicon: free, deterministic, editable. Tuned for consumer electronics (headphones).
+# Matching rule (the tests rely on it): lowercase text, whole-word / whole-phrase match using
+# regex word boundaries. Add or remove keywords for other product categories.
+# Tip: after the pipeline works, you may ask a local LLM once to propose keywords from a sample of
+# reviews, then review and edit them by hand. Never let the LLM change this file at run time.
+aspects:
+  sound:
+    label: Sound quality
+    keywords: [sound, audio, bass, treble, music, vocals, clarity, soundstage, equalizer]
+  battery:
+    label: Battery life
+    keywords: [battery, charge, charging, recharge, "battery life"]
+  comfort:
+    label: Comfort and fit
+    keywords: [comfort, comfortable, uncomfortable, comfy, fit, headband, "ear pads", "ear cushions", tight]
+  price:
+    label: Price and value
+    keywords: [price, priced, overpriced, expensive, cheap, value, affordable, cost, "worth the money"]
+  delivery:
+    label: Delivery
+    keywords: [delivery, delivered, shipping, shipped, arrived, arrival, courier]
+  build:
+    label: Build quality
+    keywords: [build, "build quality", sturdy, flimsy, durable, durability, plastic, broke, broken, hinge, cracked]
+  connectivity:
+    label: Connectivity
+    keywords: [bluetooth, pairing, paired, connection, connect, disconnect, disconnects, latency, dropout, "cuts out"]
+  customer_service:
+    label: Customer service
+    keywords: ["customer service", "customer care", support, warranty, refund, replacement, seller]

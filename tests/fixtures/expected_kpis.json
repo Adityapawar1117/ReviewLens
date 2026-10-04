@@ -1,0 +1,118 @@
+{
+  "_note": "Hand-checkable expectations for tests/fixtures/mini_reviews.csv. Sentiment source = gold_sentiment column (inject it as a stub; do not use a model). Percentages are 0-100.",
+  "min_support": 5,
+  "priority_thresholds": {
+    "mention_pct": "median of eligible aspects = 30.0",
+    "negative_pct": 25.0
+  },
+  "kpis": {
+    "total_reviews": 20,
+    "average_rating": 3.5,
+    "rating_counts": {
+      "1": 4,
+      "2": 2,
+      "3": 2,
+      "4": 4,
+      "5": 8
+    },
+    "rating_pct": {
+      "1": 20.0,
+      "2": 10.0,
+      "3": 10.0,
+      "4": 20.0,
+      "5": 40.0
+    },
+    "sentiment_counts": {
+      "positive": 11,
+      "negative": 6,
+      "neutral": 3
+    },
+    "sentiment_pct": {
+      "positive": 55.0,
+      "negative": 30.0,
+      "neutral": 15.0
+    }
+  },
+  "aspects": {
+    "battery": {
+      "mentions": 6,
+      "positive": 1,
+      "neutral": 1,
+      "negative": 4,
+      "mention_pct": 30.0,
+      "negative_pct": 66.67,
+      "negative_ci_low": 30.0,
+      "negative_ci_high": 90.32,
+      "priority_pct": 20.0,
+      "avg_rating_with": 2.5,
+      "avg_rating_without": 3.9286,
+      "rating_impact": -1.4286,
+      "low_support": false,
+      "quadrant": "fix_first"
+    },
+    "comfort": {
+      "mentions": 4,
+      "positive": 3,
+      "neutral": 0,
+      "negative": 1,
+      "mention_pct": 20.0,
+      "negative_pct": 25.0,
+      "negative_ci_low": 4.56,
+      "negative_ci_high": 69.94,
+      "priority_pct": 5.0,
+      "avg_rating_with": 4.0,
+      "avg_rating_without": 3.375,
+      "rating_impact": 0.625,
+      "low_support": true,
+      "quadrant": null
+    },
+    "delivery": {
+      "mentions": 3,
+      "positive": 2,
+      "neutral": 0,
+      "negative": 1,
+      "mention_pct": 15.0,
+      "negative_pct": 33.33,
+      "negative_ci_low": 6.15,
+      "negative_ci_high": 79.23,
+      "priority_pct": 5.0,
+      "avg_rating_with": 3.3333,
+      "avg_rating_without": 3.5294,
+      "rating_impact": -0.1961,
+      "low_support": true,
+      "quadrant": null
+    },
+    "price": {
+      "mentions": 5,
+      "positive": 3,
+      "neutral": 1,
+      "negative": 1,
+      "mention_pct": 25.0,
+      "negative_pct": 20.0,
+      "negative_ci_low": 3.62,
+      "negative_ci_high": 62.45,
+      "priority_pct": 5.0,
+      "avg_rating_with": 3.6,
+      "avg_rating_without": 3.4667,
+      "rating_impact": 0.1333,
+      "low_support": false,
+      "quadrant": "low_priority"
+    },
+    "sound": {
+      "mentions": 11,
+      "positive": 8,
+      "neutral": 2,
+      "negative": 1,
+      "mention_pct": 55.0,
+      "negative_pct": 9.09,
+      "negative_ci_low": 1.62,
+      "negative_ci_high": 37.74,
+      "priority_pct": 5.0,
+      "avg_rating_with": 4.1818,
+      "avg_rating_without": 2.6667,
+      "rating_impact": 1.5152,
+      "low_support": false,
+      "quadrant": "protect_strength"
+    }
+  }
+}

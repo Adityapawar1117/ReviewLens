@@ -1,0 +1,21 @@
+review_id,review_text,rating,product_id,review_date,gold_sentiment,gold_aspects
+R001,Sound quality is excellent and very clear.,5,P1,2026-01-05,positive,sound:positive
+R002,Amazing sound and super comfortable to wear all day.,5,P1,2026-01-12,positive,sound:positive|comfort:positive
+R003,Great value for the price and it works perfectly.,5,P1,2026-01-19,positive,price:positive
+R004,Love the bass and the sound is rich. Battery lasts for days.,5,P1,2026-02-02,positive,sound:positive|battery:positive
+R005,Delivery was fast and it arrived well before the date.,5,P1,2026-02-09,positive,delivery:positive
+R006,Very comfortable fit and the sound is great.,5,P1,2026-02-16,positive,comfort:positive|sound:positive
+R007,Fantastic sound for the price and totally worth it.,5,P1,2026-03-01,positive,sound:positive|price:positive
+R008,Perfect headphones and the sound is crisp.,5,P1,2026-03-08,positive,sound:positive
+R009,Good sound overall and comfortable enough.,4,P1,2026-03-15,positive,sound:positive|comfort:positive
+R010,Pretty good for the price and the sound is decent.,4,P1,2026-03-22,positive,price:positive|sound:positive
+R011,Arrived on time and the delivery was smooth.,4,P1,2026-04-05,positive,delivery:positive
+R012,Sound is fine and the battery is okay with nothing special.,4,P1,2026-04-12,neutral,sound:neutral|battery:neutral
+R013,Average headphones. They work as expected.,3,P1,2026-04-19,neutral,
+R014,Sound is okay but nothing special for the price.,3,P1,2026-05-03,neutral,sound:neutral|price:neutral
+R015,Battery drains very quickly and barely lasts a few hours.,2,P1,2026-05-10,negative,battery:negative
+R016,Uncomfortable after an hour and the battery is poor.,2,P1,2026-05-17,negative,comfort:negative|battery:negative
+R017,Battery died after two weeks. Terrible.,1,P1,2026-06-07,negative,battery:negative
+R018,Delivery was late by a week and it came damaged.,1,P1,2026-06-14,negative,delivery:negative
+R019,Sound is distorted at high volume and the battery is awful.,1,P1,2026-06-21,negative,sound:negative|battery:negative
+R020,Overpriced for what you get and very disappointing.,1,P1,2026-07-05,negative,price:negative

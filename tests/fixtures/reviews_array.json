@@ -1,0 +1,7 @@
+[
+  {"review_id": "J1", "review_text": "Great sound and comfortable fit", "rating": 5, "product_name": "Aura X1"},
+  {"review_id": "J2", "review_text": "Battery is poor", "rating": 2, "product_name": "Aura X1"},
+  {"review_id": "J3", "review_text": "Delivery was late", "rating": 2, "product_name": "Aura X1"},
+  {"review_id": "J4", "review_text": "Worth the price", "rating": 4, "product_name": "Aura X1"},
+  {"review_id": "J5", "review_text": "Okay for the money", "rating": 3, "product_name": "Aura X1"}
+]

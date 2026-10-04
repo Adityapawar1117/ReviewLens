@@ -1,0 +1,10 @@
+[
+  {"input": "Contact me at ravi.k@example.com for details", "expected": "Contact me at [EMAIL] for details"},
+  {"input": "Call +91 98765 43210 if it breaks", "expected": "Call [PHONE] if it breaks"},
+  {"input": "My number is 9876543210.", "expected": "My number is [PHONE]."},
+  {"input": "Call (555) 123-4567 now", "expected": "Call [PHONE] now"},
+  {"input": "See https://example.com/review?id=5 for photos", "expected": "See [URL] for photos"},
+  {"input": "Follow me @gadget_guru for more", "expected": "Follow me [HANDLE] for more"},
+  {"input": "Order #123456 arrived late", "expected": "Order #123456 arrived late"},
+  {"input": "Rated 4.5 out of 5 and battery lasts 20 hours", "expected": "Rated 4.5 out of 5 and battery lasts 20 hours"}
+]

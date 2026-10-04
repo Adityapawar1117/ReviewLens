@@ -1,0 +1,8 @@
+review_id,review_text,rating
+V1,Excellent product overall,5
+V2,Rating of zero is not allowed,0
+V3,Rating above five is not allowed,6
+V4,Rating is text not a number,abc
+V5,Rating cell is blank,
+V6,Decent enough,3
+V7,Half star ratings are allowed,4.5

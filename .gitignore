@@ -1,0 +1,12 @@
+.env
+.cache/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+data/raw/
+data/gold/*.csv
+outputs/
+*.log
+.DS_Store
