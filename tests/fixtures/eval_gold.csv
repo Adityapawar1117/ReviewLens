@@ -1,0 +1,11 @@
+review_id,review_text,gold_sentiment
+G001,Great product I love it,positive
+G002,Wonderful experience overall,positive
+G003,It was fine nothing special,positive
+G004,Average quality overall,neutral
+G005,Not bad but not great either,neutral
+G006,Terrible waste of money,neutral
+G007,Worst product ever made,negative
+G008,Do not buy this junk,negative
+G009,Completely broken on arrival,negative
+

@@ -11,3 +11,6 @@
 - Names redaction with spaCy NER.
 - Multilingual sentiment model for non-English reviews.
 - Interactive Plotly priority matrix with drill-down to the evidence viewer.
+- Embedding-based sentiment as an alternative backend (e.g. `sentence-transformers`).
+- Confidence calibration / Platt scaling on sentiment model outputs.
+- Multi-language sentiment model for non-English reviews (extends Phase 3).

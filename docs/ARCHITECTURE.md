@@ -1,6 +1,6 @@
 # Customer Review Report Generator: System Architecture v2.1
 
-Free-stack edition. LangChain two-stage workflow. 4 October 2026.
+Free-stack edition. LangChain two-stage workflow. October 2026.
 This is a target architecture, not a claim that every module exists. Build the smallest end-to-end
 prototype first, measure it, and add complexity only when testing shows it helps.
 
