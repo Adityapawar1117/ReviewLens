@@ -14,7 +14,13 @@ from aggregation.evidence_builder import build_evidence_payload
 from analytics.aspects import analyze_aspects
 from analytics.kpi_builder import build_kpi_store
 from analytics.priority import calculate_priority_matrix, priority_note
-from app import CUSTOM_CSS, init_session_state, invalidate_results
+from app import (
+    CUSTOM_CSS,
+    handle_pipeline_error,
+    init_session_state,
+    invalidate_results,
+    sanitize_error_message,
+)
 from config.settings import get_settings
 from core.contracts import AspectStat, BusinessContext, EvidenceItem, EvidencePayload, KPIStore, KPIValue, Quadrant, Sentiment
 from llm.schemas import (
@@ -455,15 +461,18 @@ def test_app_session_state_and_invalidation(monkeypatch):
     assert "dataset_signature" in mock_state
     assert "pipeline_result" in mock_state
     assert "run_error" in mock_state
+    assert "run_exception" in mock_state
 
     # Set mock result
     mock_state["pipeline_result"] = "dummy_result"
     mock_state["run_error"] = "dummy_error"
+    mock_state["run_exception"] = ValueError("dummy_exception")
 
     # Invalidate results clears them
     invalidate_results()
     assert mock_state["pipeline_result"] is None
     assert mock_state["run_error"] is None
+    assert mock_state["run_exception"] is None
 
 
 def test_app_custom_css_red_and_black_palette():
@@ -476,4 +485,91 @@ def test_app_custom_css_red_and_black_palette():
     assert "#F5F5F5" in CUSTOM_CSS  # Primary text
     assert "#A1A1AA" in CUSTOM_CSS  # Secondary text
     assert "#303036" in CUSTOM_CSS  # Borders and dividers
+
+
+def test_app_module_level_logger_defined():
+    """Verify app.py defines proper module-level logger using standard logging."""
+    import logging
+    import app
+
+    assert hasattr(app, "logger")
+    assert isinstance(app.logger, logging.Logger)
+    assert app.logger.name == "app"
+
+
+def test_sanitize_error_message_redaction():
+    """Verify sanitize_error_message strips API keys, secrets, and raw review text."""
+    from config.settings import AppSettings
+
+    cfg = AppSettings(
+        groq_api_key="gsk_1234567890abcdef1234567890abcdef",
+        google_api_key="AIzaSyA1234567890abcdef1234567890abc",
+    )
+
+    # 1. Configured keys
+    err1 = ValueError("Connection to Groq failed with key gsk_1234567890abcdef1234567890abcdef")
+    safe1 = sanitize_error_message(err1, cfg)
+    assert "gsk_1234567890abcdef1234567890abcdef" not in safe1
+    assert "[REDACTED_API_KEY]" in safe1
+
+    # 2. Known regex key patterns & Bearer tokens
+    err2 = RuntimeError("Auth failed: Bearer secret_token_value_12345 and password='super_secret_password_123'")
+    safe2 = sanitize_error_message(err2, cfg)
+    assert "secret_token_value_12345" not in safe2
+    assert "super_secret_password_123" not in safe2
+
+    # 3. Raw review text dump redaction & truncation
+    raw_text = "This product broke within 2 hours of unboxing and customer support was completely unreachable!"
+    err3 = ValueError(f"Failed parsing row with review_text='{raw_text}'")
+    safe3 = sanitize_error_message(err3, cfg)
+    assert raw_text not in safe3
+    assert "[REDACTED_REVIEW_TEXT]" in safe3
+
+    # 4. Long dump truncation
+    long_msg = "X" * 600
+    safe4 = sanitize_error_message(Exception(long_msg), cfg)
+    assert len(safe4) < 450
+    assert "... [truncated]" in safe4
+
+
+def test_handle_pipeline_error_behavior(monkeypatch):
+    """Verify handle_pipeline_error logs safely, saves state, and never raises secondary errors."""
+    import app
+
+    mock_state = {}
+    monkeypatch.setattr("streamlit.session_state", mock_state)
+
+    mock_logger = MagicMock()
+    monkeypatch.setattr(app, "logger", mock_logger)
+
+    mock_status = MagicMock()
+
+    test_exc = ImportError("Package 'langchain-ollama' is required for the ollama provider. Install it with: pip install langchain-ollama")
+
+    handle_pipeline_error(test_exc, config=None, status_container=mock_status)
+
+    # Verify logging occurred without secondary crash
+    mock_logger.error.assert_called_once()
+    log_args = mock_logger.error.call_args[0]
+    assert "Pipeline run failed:" in log_args[0]
+    assert "ImportError" in log_args[1]
+    assert "Package 'langchain-ollama' is required" in log_args[1]
+
+    # Verify session state preserves original exception and user-friendly error
+    assert mock_state["run_exception"] is test_exc
+    assert "ImportError: Package 'langchain-ollama' is required" in mock_state["run_error"]
+
+    # Verify status container updated with error
+    mock_status.update.assert_called_once_with(
+        label="Pipeline failed: ImportError",
+        state="error",
+        expanded=True,
+    )
+
+    # Verify failsafe: if status_container.update raises an exception, handle_pipeline_error does NOT re-raise
+    mock_status_broken = MagicMock()
+    mock_status_broken.update.side_effect = RuntimeError("Status container widget destroyed")
+
+    # This call must not raise any exception
+    handle_pipeline_error(ValueError("Second failure"), config=None, status_container=mock_status_broken)
 

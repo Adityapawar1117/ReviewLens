@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import io
+import logging
+import os
 from pathlib import Path
+import re
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
@@ -14,6 +17,8 @@ from ingestion.schema_mapper import suggest_column_mapping
 from pipeline.orchestrator import PipelineResult, run_pipeline
 from reporting.preview import render_report_preview
 from reporting.priority_chart import render_priority_section
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Styling and Theme Injection (Red & Black aesthetic inspired by lexsi.ai)
@@ -114,6 +119,92 @@ CUSTOM_CSS = """
 """
 
 
+def sanitize_error_message(exc: BaseException, settings: Optional[AppSettings] = None) -> str:
+    """Sanitize error messages to prevent exposing API keys, secrets, or raw review text."""
+    msg = str(exc)
+    if not msg:
+        msg = exc.__class__.__name__
+
+    # 1. Redact configured API keys if present
+    if settings is not None:
+        for secret in [settings.groq_api_key, settings.google_api_key]:
+            if secret and len(secret) > 4:
+                msg = msg.replace(secret, "[REDACTED_API_KEY]")
+
+    # Check environment variables for potential API keys/secrets
+    for env_k, env_v in os.environ.items():
+        if any(term in env_k.lower() for term in ("key", "secret", "token", "password")):
+            if env_v and len(env_v) > 5 and env_v in msg:
+                msg = msg.replace(env_v, "[REDACTED_SECRET]")
+
+    # 2. Redact common API key/token patterns
+    msg = re.sub(r"gsk_[A-Za-z0-9_-]{20,}", "[REDACTED_API_KEY]", msg)
+    msg = re.sub(r"AIza[0-9A-Za-z-_]{35}", "[REDACTED_API_KEY]", msg)
+    msg = re.sub(r"sk-[A-Za-z0-9_-]{20,}", "[REDACTED_API_KEY]", msg)
+    msg = re.sub(r"Bearer\s+[A-Za-z0-9._~+/-]{10,}", "Bearer [REDACTED_TOKEN]", msg, flags=re.IGNORECASE)
+    msg = re.sub(
+        r"(?i)\b(api_key|apikey|secret|token|password)\s*[:=]\s*['\"]?([A-Za-z0-9_\-\.]{8,})['\"]?",
+        r"\1=[REDACTED_SECRET]",
+        msg,
+    )
+
+    # 3. Redact potential raw review text dumps
+    msg = re.sub(
+        r"(?i)\b(review_text|review|text)\s*[:=]\s*['\"][^'\"]{40,}['\"]",
+        r"\1='[REDACTED_REVIEW_TEXT]'",
+        msg,
+    )
+
+    # Prevent massive dumps: truncate gracefully if length exceeds 400 chars
+    if len(msg) > 400:
+        msg = msg[:400] + "... [truncated]"
+
+    return msg
+
+
+def handle_pipeline_error(
+    exc: Exception,
+    config: Optional[AppSettings] = None,
+    status_container: Optional[Any] = None,
+) -> None:
+    """Handle pipeline execution failures safely without raising secondary exceptions.
+
+    Logs sanitized error information via standard logging, saves user-friendly
+    error message and original exception for debugging into session state, and updates UI status.
+    """
+    import streamlit as st
+
+    try:
+        # Preserve original exception for debugging
+        st.session_state["run_exception"] = exc
+
+        # Sanitize message to strictly prevent exposing keys, secrets, or raw review text
+        safe_msg = sanitize_error_message(exc, config)
+        user_error = f"{type(exc).__name__}: {safe_msg}"
+
+        # Standard logging via module-level logger
+        logger.error("Pipeline run failed: %s", user_error)
+
+        st.session_state["run_error"] = user_error
+
+        if status_container is not None:
+            status_container.update(
+                label=f"Pipeline failed: {type(exc).__name__}",
+                state="error",
+                expanded=True,
+            )
+    except Exception as secondary_exc:
+        # Failsafe: the exception handler must never raise another exception
+        try:
+            logger.critical("Exception handler encountered secondary failure: %s", secondary_exc)
+            st.session_state["run_exception"] = exc
+            st.session_state["run_error"] = f"Pipeline execution failed: {type(exc).__name__}"
+            if status_container is not None:
+                status_container.update(label="Pipeline execution failed", state="error", expanded=True)
+        except Exception:
+            pass
+
+
 def init_session_state() -> None:
     """Initialize persistent Streamlit session state keys."""
     import streamlit as st
@@ -126,6 +217,8 @@ def init_session_state() -> None:
         st.session_state["pipeline_result"] = None
     if "run_error" not in st.session_state:
         st.session_state["run_error"] = None
+    if "run_exception" not in st.session_state:
+        st.session_state["run_exception"] = None
 
 
 def invalidate_results() -> None:
@@ -134,6 +227,7 @@ def invalidate_results() -> None:
 
     st.session_state["pipeline_result"] = None
     st.session_state["run_error"] = None
+    st.session_state["run_exception"] = None
 
 
 def main() -> None:
@@ -341,15 +435,24 @@ def main() -> None:
                     progress_cb=_pipeline_progress,
                 )
                 st.session_state["pipeline_result"] = result
-                status_container.update(label="Pipeline execution completed successfully!", state="complete", expanded=False)
+                st.session_state["run_error"] = None
+                st.session_state["run_exception"] = None
+                status_container.update(
+                    label="Pipeline execution completed successfully!",
+                    state="complete",
+                    expanded=False,
+                )
             except Exception as exc:
-                logger.error("Pipeline run failed: %s", exc)
-                st.session_state["run_error"] = str(exc)
-                status_container.update(label=f"Pipeline failed: {exc}", state="error", expanded=True)
+                handle_pipeline_error(exc, config=config, status_container=status_container)
 
     # Display error banner if failed
     if st.session_state["run_error"]:
         st.error(f"Pipeline Execution Failed: {st.session_state['run_error']}", icon="🚨")
+        orig_exc = st.session_state.get("run_exception")
+        if orig_exc is not None:
+            with st.expander("Technical Error Details (Debug)", expanded=False):
+                st.markdown(f"**Error Type:** `{type(orig_exc).__name__}`")
+                st.code(st.session_state["run_error"], language="text")
 
     # ---------------------------------------------------------------------------
     # Results Workspace Tabs
