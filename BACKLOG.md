@@ -14,3 +14,4 @@
 - Embedding-based sentiment as an alternative backend (e.g. `sentence-transformers`).
 - Confidence calibration / Platt scaling on sentiment model outputs.
 - Multi-language sentiment model for non-English reviews (extends Phase 3).
+- Claim-count discrepancy review: `SECTION_PROMPT` in `llm/prompts.py` instructs 2–6 claims, while `ReportSection.claims` in `llm/schemas.py` enforces 1–8. Align prompt and schema constraints.
