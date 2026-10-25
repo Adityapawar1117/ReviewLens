@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
 
@@ -17,6 +18,22 @@ from analytics.stats import is_low_support, wilson_score_interval
 from core.contracts import AspectStat, ProcessingStatus, ReviewRecord, Sentiment
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class AspectMention:
+    """Per-review mention details for an aspect.
+
+    A review has at most one mention per aspect, corresponding to its winning polarity
+    and the highest-confidence clause supporting that polarity (earliest on ties).
+    """
+
+    review_id: str
+    aspect_id: str
+    polarity: Sentiment
+    confidence: float
+    clause_text: str
+
 
 # Regex for clause splitting per DECISIONS.md:
 # Splits on . ! ? ; : \n, spaced dashes (" - ", " – ", " -- "),
@@ -137,19 +154,16 @@ def _resolve_majority_sentiment(sentiments: List[Sentiment]) -> Sentiment:
     return top_sentiments[0]
 
 
-def extract_aspect_sentiment(
+def analyze_aspects(
     records: List[ReviewRecord],
     lexicon_path: Union[str, Path],
     sentiment_fn: Callable[[List[str]], List[Tuple[Sentiment, float]]],
     min_mentions: Optional[int] = None,
     min_share: Optional[float] = None,
-) -> List[AspectStat]:
-    """Extract aspect mentions and calculate aspect-level sentiment stats.
+) -> Tuple[List[AspectStat], List[AspectMention]]:
+    """Perform a single-pass extraction of aspect stats and per-review mentions.
 
-    Only VALID records are evaluated. Clauses that mention at least one aspect
-    are sent to `sentiment_fn` in ONE batched call.
-
-    Aspects with zero mentions are omitted.
+    Executes exactly ONE batched call to `sentiment_fn`.
     """
     lexicon = load_and_validate_lexicon(lexicon_path)
 
@@ -158,15 +172,14 @@ def extract_aspect_sentiment(
     ]
     accepted_count = len(accepted_records)
     if accepted_count == 0:
-        return []
+        return [], []
 
-    # Map review_id to record for quick rating lookup
     record_by_id = {r.review_id: r for r in accepted_records}
 
     # 1. Clause splitting and aspect matching across all accepted records
-    # Collect clauses that mention an aspect for a single batched call
     batched_clauses: List[str] = []
-    clause_metadata: List[Tuple[str, Set[str]]] = []  # (review_id, matched_aspects)
+    clause_metadata: List[Tuple[str, Set[str], str, int]] = []  # (review_id, matched_aspects, clause_text, clause_order_index)
+    clause_counter = 0
 
     for rec in accepted_records:
         review_text = rec.review_text or ""
@@ -177,7 +190,8 @@ def extract_aspect_sentiment(
             matched_aspects = _match_aspects_in_clause(clause, lexicon)
             if matched_aspects:
                 batched_clauses.append(clause)
-                clause_metadata.append((rec.review_id, matched_aspects))
+                clause_metadata.append((rec.review_id, matched_aspects, clause, clause_counter))
+                clause_counter += 1
 
     logger.info(
         "Extracted %d aspect-mentioning clauses from %d accepted reviews",
@@ -185,35 +199,53 @@ def extract_aspect_sentiment(
         accepted_count,
     )
 
-    # 2. Single batched call to sentiment_fn
+    # 2. Exactly ONE batched call to sentiment_fn
     if batched_clauses:
         predictions = sentiment_fn(batched_clauses)
     else:
         predictions = []
 
-    # 3. Aggregate polarities per review per aspect
-    # record_aspect_sentiments: review_id -> aspect_id -> list of Sentiment
-    record_aspect_sentiments: Dict[str, Dict[str, List[Sentiment]]] = defaultdict(
+    # 3. Aggregate polarities and candidate clauses per review per aspect
+    # record_aspect_clauses: review_id -> aspect_id -> list of (Sentiment, confidence, clause_text, clause_order_index)
+    record_aspect_clauses: Dict[str, Dict[str, List[Tuple[Sentiment, float, str, int]]]] = defaultdict(
         lambda: defaultdict(list)
     )
 
-    for (review_id, matched_aspects), (sent, _) in zip(
+    for (review_id, matched_aspects, clause_text, order_idx), (sent, conf) in zip(
         clause_metadata, predictions
     ):
         if sent == Sentiment.UNKNOWN:
             continue
+        c_val = conf if conf is not None else 0.0
         for aspect_id in matched_aspects:
-            record_aspect_sentiments[review_id][aspect_id].append(sent)
+            record_aspect_clauses[review_id][aspect_id].append((sent, c_val, clause_text, order_idx))
 
-    # 4. Final polarity per review per aspect (majority rule / tie -> neutral)
+    # 4. Resolve majority polarity and best clause per review per aspect
     # aspect_review_polarities: aspect_id -> review_id -> final Sentiment
     aspect_review_polarities: Dict[str, Dict[str, Sentiment]] = defaultdict(dict)
+    all_mentions: List[AspectMention] = []
 
-    for review_id, asp_dict in record_aspect_sentiments.items():
-        for aspect_id, sents in asp_dict.items():
-            if sents:
-                final_polarity = _resolve_majority_sentiment(sents)
-                aspect_review_polarities[aspect_id][review_id] = final_polarity
+    for review_id, asp_dict in record_aspect_clauses.items():
+        for aspect_id, clause_items in asp_dict.items():
+            if not clause_items:
+                continue
+            sents = [item[0] for item in clause_items]
+            final_polarity = _resolve_majority_sentiment(sents)
+            aspect_review_polarities[aspect_id][review_id] = final_polarity
+
+            # Select highest-confidence clause matching the winning polarity (earliest on ties)
+            winning_clauses = [item for item in clause_items if item[0] == final_polarity]
+            best_item = max(winning_clauses, key=lambda item: (item[1], -item[3]))
+
+            all_mentions.append(
+                AspectMention(
+                    review_id=review_id,
+                    aspect_id=aspect_id,
+                    polarity=final_polarity,
+                    confidence=best_item[1],
+                    clause_text=best_item[2],
+                )
+            )
 
     # 5. Build AspectStat objects
     aspect_stats: List[AspectStat] = []
@@ -302,4 +334,43 @@ def extract_aspect_sentiment(
         )
         aspect_stats.append(stat)
 
-    return aspect_stats
+    return aspect_stats, all_mentions
+
+
+def extract_aspect_sentiment(
+    records: List[ReviewRecord],
+    lexicon_path: Union[str, Path],
+    sentiment_fn: Callable[[List[str]], List[Tuple[Sentiment, float]]],
+    min_mentions: Optional[int] = None,
+    min_share: Optional[float] = None,
+) -> List[AspectStat]:
+    """Extract aspect mentions and calculate aspect-level sentiment stats.
+
+    Only VALID records are evaluated. Wraps `analyze_aspects`.
+    """
+    stats, _ = analyze_aspects(
+        records=records,
+        lexicon_path=lexicon_path,
+        sentiment_fn=sentiment_fn,
+        min_mentions=min_mentions,
+        min_share=min_share,
+    )
+    return stats
+
+
+def extract_aspect_mentions(
+    records: List[ReviewRecord],
+    lexicon_path: Union[str, Path],
+    sentiment_fn: Callable[[List[str]], List[Tuple[Sentiment, float]]],
+    min_mentions: Optional[int] = None,
+    min_share: Optional[float] = None,
+) -> List[AspectMention]:
+    """Extract per-review aspect mentions. Wraps `analyze_aspects`."""
+    _, mentions = analyze_aspects(
+        records=records,
+        lexicon_path=lexicon_path,
+        sentiment_fn=sentiment_fn,
+        min_mentions=min_mentions,
+        min_share=min_share,
+    )
+    return mentions
