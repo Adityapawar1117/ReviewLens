@@ -1,1 +1,1 @@
-"""Pipeline coordination and execution."""
+"""Pipeline coordination, orchestration, and execution."""
