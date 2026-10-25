@@ -371,3 +371,249 @@ def render_priority_section(
         """,
         unsafe_allow_html=True,
     )
+
+
+def create_static_priority_chart(
+    aspects: List[AspectStat],
+    negative_threshold: Optional[float] = None,
+) -> bytes:
+    """Generate a high-resolution static PNG of the priority matrix using Matplotlib.
+
+    Uses backend-computed quadrant assignments and configured thresholds.
+    Mutes low-support aspects and respects the fewer-than-two eligible aspects rule.
+    """
+    import io
+    import os
+    import tempfile
+    os.environ.setdefault("MPLCONFIGDIR", tempfile.gettempdir())
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    if negative_threshold is None:
+        from config.settings import get_settings
+
+        negative_threshold = get_settings().priority_negative_pct_threshold
+
+    fig, ax = plt.subplots(figsize=(8.5, 5.0), dpi=300)
+    fig.patch.set_facecolor("#19191C")
+    ax.set_facecolor("#141416")
+
+    eligible = [a for a in aspects if not a.low_support]
+    low_support = [a for a in aspects if a.low_support]
+
+    if not aspects:
+        ax.text(
+            0.5,
+            0.5,
+            "No aspect data available",
+            color="#A1A1AA",
+            ha="center",
+            va="center",
+            fontsize=12,
+            transform=ax.transAxes,
+        )
+        ax.set_xticks([])
+        ax.set_yticks([])
+        buf = io.BytesIO()
+        plt.tight_layout()
+        plt.savefig(buf, format="png", facecolor=fig.get_facecolor(), edgecolor="none")
+        plt.close(fig)
+        return buf.getvalue()
+
+    max_x = max([a.mention_pct for a in aspects] + [25.0]) * 1.15
+    max_y = max([a.negative_pct for a in aspects] + [50.0]) * 1.15
+
+    # Check fewer than 2 eligible aspects rule
+    if len(eligible) < 2:
+        if eligible:
+            x_vals = [a.mention_pct for a in eligible]
+            y_vals = [a.negative_pct for a in eligible]
+            labels = [a.label for a in eligible]
+            ax.scatter(
+                x_vals,
+                y_vals,
+                color="#3B82F6",
+                s=80,
+                edgecolors="#F5F5F5",
+                linewidth=1.2,
+                label="Aspects",
+                zorder=4,
+            )
+            for x, y, lab in zip(x_vals, y_vals, labels):
+                ax.annotate(
+                    lab,
+                    (x, y),
+                    textcoords="offset points",
+                    xytext=(0, 7),
+                    ha="center",
+                    fontsize=8,
+                    color="#F5F5F5",
+                )
+        if low_support:
+            x_vals = [a.mention_pct for a in low_support]
+            y_vals = [a.negative_pct for a in low_support]
+            labels = [f"{a.label} (Low Support)" for a in low_support]
+            ax.scatter(
+                x_vals,
+                y_vals,
+                color="#303036",
+                s=60,
+                marker="D",
+                edgecolors="#71717A",
+                linewidth=1.2,
+                label="Low Support",
+                zorder=3,
+            )
+            for x, y, lab in zip(x_vals, y_vals, labels):
+                ax.annotate(
+                    lab,
+                    (x, y),
+                    textcoords="offset points",
+                    xytext=(0, 7),
+                    ha="center",
+                    fontsize=7.5,
+                    color="#71717A",
+                )
+
+        from analytics.priority import priority_note
+
+        note = priority_note(aspects)
+        if note:
+            ax.text(
+                0.5,
+                0.05,
+                note,
+                color="#F59E0B",
+                ha="center",
+                va="bottom",
+                fontsize=8,
+                style="italic",
+                transform=ax.transAxes,
+            )
+    else:
+        # Eligible >= 2
+        freqs = sorted(a.mention_pct for a in eligible)
+        all_equal = len(set(freqs)) == 1
+        n = len(freqs)
+        if n % 2 == 1:
+            median_freq = freqs[n // 2]
+        else:
+            median_freq = (freqs[n // 2 - 1] + freqs[n // 2]) / 2.0
+
+        quadrant_colors = {
+            "fix_first": "#E53935",
+            "monitor": "#F59E0B",
+            "protect_strength": "#10B981",
+            "low_priority": "#3B82F6",
+        }
+        quadrant_labels = {
+            "fix_first": "Fix First",
+            "monitor": "Monitor",
+            "protect_strength": "Protect Strength",
+            "low_priority": "Low Priority",
+        }
+
+        for q_key, q_label in quadrant_labels.items():
+            q_asps = [a for a in eligible if a.quadrant and a.quadrant.value == q_key]
+            if q_asps:
+                x_vals = [a.mention_pct for a in q_asps]
+                y_vals = [a.negative_pct for a in q_asps]
+                labels = [a.label for a in q_asps]
+                ax.scatter(
+                    x_vals,
+                    y_vals,
+                    color=quadrant_colors[q_key],
+                    s=80,
+                    edgecolors="#F5F5F5",
+                    linewidth=1.2,
+                    label=q_label,
+                    zorder=4,
+                )
+                for x, y, lab in zip(x_vals, y_vals, labels):
+                    ax.annotate(
+                        lab,
+                        (x, y),
+                        textcoords="offset points",
+                        xytext=(0, 7),
+                        ha="center",
+                        fontsize=8,
+                        color="#F5F5F5",
+                    )
+
+        if low_support:
+            x_vals = [a.mention_pct for a in low_support]
+            y_vals = [a.negative_pct for a in low_support]
+            labels = [f"{a.label} (Low Support)" for a in low_support]
+            ax.scatter(
+                x_vals,
+                y_vals,
+                color="#303036",
+                s=60,
+                marker="D",
+                edgecolors="#71717A",
+                linewidth=1.2,
+                label="Low Support",
+                zorder=3,
+            )
+            for x, y, lab in zip(x_vals, y_vals, labels):
+                ax.annotate(
+                    lab,
+                    (x, y),
+                    textcoords="offset points",
+                    xytext=(0, 7),
+                    ha="center",
+                    fontsize=7.5,
+                    color="#71717A",
+                )
+
+        # Threshold lines
+        v_annot = "Median Frequency (All Equal)" if all_equal else "Median Frequency"
+        ax.axvline(median_freq, color="#45454E", linestyle="--", linewidth=1.2, zorder=2)
+        ax.text(
+            median_freq + 0.3,
+            max_y * 0.95,
+            v_annot,
+            color="#A1A1AA",
+            fontsize=7.5,
+            rotation=90,
+            va="top",
+        )
+
+        ax.axhline(negative_threshold, color="#45454E", linestyle="--", linewidth=1.2, zorder=2)
+        ax.text(
+            max_x * 0.02,
+            negative_threshold + 1.0,
+            f"Negative Threshold ({negative_threshold:.0f}%)",
+            color="#A1A1AA",
+            fontsize=7.5,
+        )
+
+    ax.set_xlim(0, max_x)
+    ax.set_ylim(0, max_y)
+    ax.set_xlabel("Mention Frequency (%)", color="#A1A1AA", fontsize=9, labelpad=6)
+    ax.set_ylabel("Negative Sentiment Share (%)", color="#A1A1AA", fontsize=9, labelpad=6)
+    ax.grid(True, color="#26262B", linestyle=":", linewidth=0.8, alpha=0.7)
+    ax.tick_params(colors="#A1A1AA", labelsize=8)
+    for spine in ax.spines.values():
+        spine.set_color("#303036")
+
+    handles, leg_labels = ax.get_legend_handles_labels()
+    if handles:
+        leg = ax.legend(
+            handles,
+            leg_labels,
+            loc="upper right",
+            frameon=True,
+            facecolor="#19191C",
+            edgecolor="#303036",
+            fontsize=8,
+            labelcolor="#F5F5F5",
+        )
+        leg.get_frame().set_alpha(0.9)
+
+    plt.tight_layout()
+    buf = io.BytesIO()
+    plt.savefig(buf, format="png", facecolor=fig.get_facecolor(), edgecolor="none", dpi=300)
+    plt.close(fig)
+    return buf.getvalue()

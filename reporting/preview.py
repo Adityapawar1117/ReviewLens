@@ -107,20 +107,79 @@ def render_report_preview(
         unsafe_allow_html=True,
     )
 
-    md_content = generate_simple_markdown(report, kpi_store, verification)
-    col1, col2, col3 = st.columns(3)
+    from reporting.docx import generate_docx_report
+    from reporting.markdown import generate_markdown_bundle, generate_markdown_report
+    from reporting.pdf import generate_pdf_report
+    from reporting.priority_chart import create_static_priority_chart
+
+    # Pre-render exports with shared static chart image
+    chart_png = create_static_priority_chart(payload.aspects)
+    pdf_data = generate_pdf_report(
+        report=report,
+        kpi_store=kpi_store,
+        payload=payload,
+        verification=verification,
+        structural_issues=structural_issues,
+        image_bytes=chart_png,
+    )
+    docx_data = generate_docx_report(
+        report=report,
+        kpi_store=kpi_store,
+        payload=payload,
+        verification=verification,
+        structural_issues=structural_issues,
+        image_bytes=chart_png,
+    )
+    zip_data = generate_markdown_bundle(
+        report=report,
+        kpi_store=kpi_store,
+        payload=payload,
+        verification=verification,
+        structural_issues=structural_issues,
+        image_bytes=chart_png,
+    )
+    md_data = generate_markdown_report(
+        report=report,
+        kpi_store=kpi_store,
+        payload=payload,
+        verification=verification,
+        structural_issues=structural_issues,
+    )
+
+    col1, col2, col3, col4 = st.columns(4)
 
     with col1:
         st.download_button(
-            label="Download Markdown (.md)",
-            data=md_content,
-            file_name="customer_review_report.md",
-            mime="text/markdown",
+            label="Download PDF (.pdf)",
+            data=pdf_data,
+            file_name="customer_review_report.pdf",
+            mime="application/pdf",
             use_container_width=True,
         )
 
     with col2:
-        st.button("Export to PDF (.pdf)", disabled=True, use_container_width=True, help="Full PDF export engine is scheduled for Phase 10.")
+        st.download_button(
+            label="Download Word (.docx)",
+            data=docx_data,
+            file_name="customer_review_report.docx",
+            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            use_container_width=True,
+        )
 
     with col3:
-        st.button("Export to Word (.docx)", disabled=True, use_container_width=True, help="Full DOCX export engine is scheduled for Phase 10.")
+        st.download_button(
+            label="Download Bundle (.zip)",
+            data=zip_data,
+            file_name="customer_review_bundle.zip",
+            mime="application/zip",
+            use_container_width=True,
+        )
+
+    with col4:
+        st.download_button(
+            label="Download Markdown (.md)",
+            data=md_data,
+            file_name="customer_review_report.md",
+            mime="text/markdown",
+            use_container_width=True,
+        )

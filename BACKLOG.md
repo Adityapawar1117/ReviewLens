@@ -15,4 +15,4 @@
 - Confidence calibration / Platt scaling on sentiment model outputs.
 - Multi-language sentiment model for non-English reviews (extends Phase 3).
 - Claim-count discrepancy review: `SECTION_PROMPT` in `llm/prompts.py` instructs 2–6 claims, while `ReportSection.claims` in `llm/schemas.py` enforces 1–8. Align prompt and schema constraints.
-- Phase 10 Report Exports: Implement ReportLab PDF (`reporting/pdf.py`) and python-docx (`reporting/docx.py`) export engines with evidence appendices.
+- [x] Phase 10 Report Exports: Implemented ReportLab PDF (`reporting/pdf.py`), python-docx (`reporting/docx.py`), and Markdown bundle (`reporting/markdown.py`) export engines with evidence appendices.
