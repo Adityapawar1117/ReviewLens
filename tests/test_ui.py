@@ -526,9 +526,9 @@ def test_sanitize_error_message_redaction():
     assert "[REDACTED_REVIEW_TEXT]" in safe3
 
     # 4. Long dump truncation
-    long_msg = "X" * 600
+    long_msg = "X" * 6000
     safe4 = sanitize_error_message(Exception(long_msg), cfg)
-    assert len(safe4) < 450
+    assert len(safe4) < 5100
     assert "... [truncated]" in safe4
 
 

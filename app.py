@@ -155,9 +155,9 @@ def sanitize_error_message(exc: BaseException, settings: Optional[AppSettings] =
         msg,
     )
 
-    # Prevent massive dumps: truncate gracefully if length exceeds 400 chars
-    if len(msg) > 400:
-        msg = msg[:400] + "... [truncated]"
+    # Prevent massive dumps: truncate gracefully if length exceeds 5000 chars
+    if len(msg) > 5000:
+        msg = msg[:5000] + "... [truncated]"
 
     return msg
 

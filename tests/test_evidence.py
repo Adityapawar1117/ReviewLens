@@ -446,7 +446,13 @@ def test_payload_prompt_parts_no_raw_numbers(mini_payload_setup):
     _, _, _, _, _, payload = mini_payload_setup
     parts = payload_prompt_parts(payload)
 
-    for k in ["business_context_json", "dataset_summary_json", "kpi_catalog_json", "aspects_json"]:
+    for k in [
+        "business_context_json",
+        "dataset_summary_json",
+        "kpi_catalog_json",
+        "aspects_json",
+        "evidence_catalog_json",
+    ]:
         assert k in parts
         assert isinstance(parts[k], str)
         # Parseable JSON
@@ -467,6 +473,74 @@ def test_payload_prompt_parts_no_raw_numbers(mini_payload_setup):
     assert "aspect.sound.mention_pct" in sound_item["kpi_keys"]
     assert sound_item["quadrant"] == "protect_strength"
     assert sound_item["low_support"] is False
+
+    # evidence_catalog_json must contain compact metadata and no raw review text
+    parsed_ev = json.loads(parts["evidence_catalog_json"])
+    assert len(parsed_ev) == len(payload.evidence_items)
+    for ev_entry in parsed_ev:
+        assert set(ev_entry.keys()) == {"evidence_id", "aspect_id", "polarity"}
+        assert ev_entry["evidence_id"].startswith("EV")
+        assert "snippet" not in ev_entry
+        assert "review_text" not in ev_entry
+
+
+def test_payload_registers_pii_redactions_kpi(mini_payload_setup):
+    """Verify build_evidence_payload registers dataset.pii_redactions in kpi_store if absent."""
+    records, aspects, mentions, _, _, _ = mini_payload_setup
+    fresh_kpi_store = build_kpi_store(records, aspects, min_support_count=5)
+    dataset_counts = {
+        "total_rows": 20,
+        "accepted_rows": 20,
+        "pii_redactions": {"EMAIL": 2, "PHONE": 1, "IP_ADDRESS": 1},
+    }
+
+    # Fresh store without dataset.pii_redactions
+    assert not fresh_kpi_store.has("dataset.pii_redactions")
+    payload = build_evidence_payload(
+        records=records,
+        aspects=aspects,
+        mentions=mentions,
+        kpi_store=fresh_kpi_store,
+        dataset_counts=dataset_counts,
+        business_context=BusinessContext(),
+        settings=get_settings(),
+    )
+
+    assert payload.kpis.has("dataset.pii_redactions")
+    pii_kpi = payload.kpis.get("dataset.pii_redactions")
+    assert pii_kpi.value == 4
+    assert pii_kpi.unit == "count"
+    assert pii_kpi.n == 20
+    assert pii_kpi.display() == "4"
+
+
+def test_payload_preserves_existing_pii_redactions_kpi(mini_payload_setup):
+    """Verify build_evidence_payload does not overwrite existing dataset.pii_redactions."""
+    from core.contracts import KPIValue
+
+    records, aspects, mentions, _, _, _ = mini_payload_setup
+    fresh_kpi_store = build_kpi_store(records, aspects, min_support_count=5)
+    fresh_kpi_store.add(
+        KPIValue(
+            key="dataset.pii_redactions",
+            label="Custom PII Redactions",
+            value=99,
+            unit="count",
+        )
+    )
+    dataset_counts = {"total_rows": 20, "accepted_rows": 20, "pii_redactions": {"EMAIL": 2}}
+
+    payload = build_evidence_payload(
+        records=records,
+        aspects=aspects,
+        mentions=mentions,
+        kpi_store=fresh_kpi_store,
+        dataset_counts=dataset_counts,
+        business_context=BusinessContext(),
+        settings=get_settings(),
+    )
+
+    assert payload.kpis.get("dataset.pii_redactions").value == 99
 
 
 # ---------------------------------------------------------------------------

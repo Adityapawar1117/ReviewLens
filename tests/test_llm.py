@@ -14,6 +14,7 @@ from analytics.kpi_builder import build_kpi_store
 from analytics.priority import calculate_priority_matrix
 from config.settings import get_settings
 from core.contracts import BusinessContext, EvidencePayload
+from guardrails.factuality_checker import verify_report
 from llm.factory import get_llm
 from llm.outline_generator import generate_outline, validate_outline_references
 from llm.prompts import PROMPT_VERSION
@@ -27,6 +28,7 @@ from llm.schemas import (
     Claim,
     ClaimType,
     OutlineSection,
+    Report,
     ReportOutline,
     ReportSection,
     SectionId,
@@ -83,7 +85,7 @@ def make_valid_outline_json(payload: EvidencePayload) -> str:
                 "section_id": s.value,
                 "title": f"Title for {s.value}",
                 "purpose": f"Purpose for section {s.value}",
-                "kpi_refs": ["rating.average"] if s == SectionId.RATING_ANALYSIS else [],
+                "kpi_refs": ["rating.average", "aspect.sound.mentions"],
                 "aspect_ids": ["sound"] if s in (SectionId.POSITIVE_THEMES, SectionId.ASPECT_PRIORITY) else [],
                 "evidence_ids": sound_examples[:1] if s == SectionId.POSITIVE_THEMES else [],
             }
@@ -93,10 +95,21 @@ def make_valid_outline_json(payload: EvidencePayload) -> str:
     return json.dumps(outline_data)
 
 
-def make_valid_section_json(section_id: SectionId, payload: EvidencePayload) -> str:
+def make_valid_section_json(
+    section_id: SectionId,
+    payload: EvidencePayload,
+    permitted_ev_ids: Optional[List[str]] = None,
+) -> str:
     """Construct a valid ReportSection JSON with placeholders and valid refs."""
     sec_name = section_id.value
-    sound_ev = next(e.evidence_id for e in payload.evidence_items if e.aspect_id == "sound")
+    if permitted_ev_ids is not None:
+        ev_list = permitted_ev_ids
+    elif section_id in (SectionId.POSITIVE_THEMES, SectionId.ASPECT_PRIORITY):
+        sound_ev = next((e.evidence_id for e in payload.evidence_items if e.aspect_id == "sound"), None)
+        ev_list = [sound_ev] if sound_ev else []
+    else:
+        ev_list = []
+
     section_data = {
         "section_id": sec_name,
         "title": f"Title for {sec_name}",
@@ -113,7 +126,7 @@ def make_valid_section_json(section_id: SectionId, payload: EvidencePayload) -> 
                 "text": "Customers expressed strong positive feedback regarding sound quality as shown in [[kpi:aspect.sound.mentions]] mentions.",
                 "claim_type": "observation",
                 "kpi_refs": ["aspect.sound.mentions"],
-                "evidence_ids": [sound_ev],
+                "evidence_ids": ev_list,
             },
         ],
     }
@@ -269,6 +282,112 @@ def test_outline_unknown_references_retries_and_fails(sample_payload):
         generate_outline(sample_payload, llm_fail, max_retries=1)
 
 
+def test_outline_rejects_bare_dataset_kpi_keys_and_unsupplied_evidence(sample_payload):
+    """Verify that bare summary field names (e.g. accepted_rows, date_range) and unsupplied evidence IDs are rejected."""
+    bad_outline_data = {
+        "sections": [
+            {
+                "section_id": s.value,
+                "title": f"Title {s.value}",
+                "purpose": f"Purpose {s.value}",
+                "kpi_refs": (
+                    ["accepted_rows", "total_rows", "date_range", "pii_redactions"]
+                    if s == SectionId.DATASET_OVERVIEW
+                    else []
+                ),
+                "aspect_ids": [],
+                "evidence_ids": ["EV9999", "EV-FAKE-01"] if s == SectionId.DATASET_OVERVIEW else [],
+            }
+            for s in REQUIRED_SECTIONS
+        ]
+    }
+    outline = ReportOutline.model_validate(bad_outline_data)
+    errors = validate_outline_references(outline, sample_payload)
+
+    assert len(errors) >= 2
+    # Check KPI error contains hints for canonical dataset. keys
+    kpi_err = next(e for e in errors if "unknown KPI keys" in e)
+    assert "accepted_rows" in kpi_err
+    assert "total_rows" in kpi_err
+    assert "date_range" in kpi_err
+    assert "dataset.accepted_rows" in kpi_err
+    assert "dataset.total_rows" in kpi_err
+    assert "dataset.date_start" in kpi_err
+
+    # Check evidence error mentions unsupplied evidence IDs
+    ev_err = next(e for e in errors if "unknown evidence IDs" in e)
+    assert "EV9999" in ev_err
+    assert "EV-FAKE-01" in ev_err
+
+
+def test_outline_retry_feedback_recovers_from_bare_keys_and_bad_evidence(sample_payload):
+    """Verify retry loop successfully recovers when given targeted feedback on bare keys."""
+    sound_examples = next(a.example_evidence_ids for a in sample_payload.aspects if a.aspect_id == "sound")
+
+    # Attempt 0: Model outputs bare summary keys and hallucinates evidence IDs for dataset_overview
+    attempt_0_data = {
+        "sections": [
+            {
+                "section_id": s.value,
+                "title": f"Title for {s.value}",
+                "purpose": f"Purpose for {s.value}",
+                "kpi_refs": ["accepted_rows", "total_rows"] if s == SectionId.DATASET_OVERVIEW else [],
+                "aspect_ids": ["sound"] if s == SectionId.POSITIVE_THEMES else [],
+                "evidence_ids": ["EV-HALLUCINATED"] if s == SectionId.DATASET_OVERVIEW else [],
+            }
+            for s in REQUIRED_SECTIONS
+        ]
+    }
+
+    # Attempt 1: Model corrects bare keys to canonical dataset.* and clears evidence_ids for dataset_overview
+    attempt_1_data = {
+        "sections": [
+            {
+                "section_id": s.value,
+                "title": f"Title for {s.value}",
+                "purpose": f"Purpose for {s.value}",
+                "kpi_refs": ["dataset.accepted_rows", "dataset.total_rows"] if s == SectionId.DATASET_OVERVIEW else [],
+                "aspect_ids": ["sound"] if s == SectionId.POSITIVE_THEMES else [],
+                "evidence_ids": sound_examples[:1] if s == SectionId.POSITIVE_THEMES else [],
+            }
+            for s in REQUIRED_SECTIONS
+        ]
+    }
+
+    llm = FakeListChatModel(responses=[json.dumps(attempt_0_data), json.dumps(attempt_1_data)])
+    outline = generate_outline(sample_payload, llm, max_retries=1)
+
+    assert isinstance(outline, ReportOutline)
+    assert len(outline.sections) == 10
+    sec_dataset = next(s for s in outline.sections if s.section_id == SectionId.DATASET_OVERVIEW)
+    assert sec_dataset.kpi_refs == ["dataset.accepted_rows", "dataset.total_rows"]
+    assert sec_dataset.evidence_ids == []
+
+
+def test_outline_dataset_summary_metrics_resolve_to_trusted_kpis(sample_payload):
+    """Verify that dataset metrics in DatasetSummary resolve only to verified keys in KPIStore."""
+    # Canonical dataset metrics must exist in KPIStore
+    assert sample_payload.kpis.has("dataset.total_rows")
+    assert sample_payload.kpis.has("dataset.accepted_rows")
+    assert sample_payload.kpis.has("dataset.excluded_rows")
+    assert sample_payload.kpis.has("dataset.duplicate_rows")
+    assert sample_payload.kpis.has("dataset.pii_redactions")
+
+    # Bare names must NEVER exist in KPIStore
+    bare_names = [
+        "total_rows",
+        "accepted_rows",
+        "excluded_rows",
+        "duplicate_rows",
+        "date_range",
+        "language_counts",
+        "pii_redactions",
+        "excluded_reasons",
+    ]
+    for b in bare_names:
+        assert not sample_payload.kpis.has(b), f"Bare name '{b}' must not exist in KPIStore"
+
+
 # ---------------------------------------------------------------------------
 # 4. Stage 2 Section Generation Tests
 # ---------------------------------------------------------------------------
@@ -335,6 +454,389 @@ def test_section_retry_exhaustion_raises(sample_payload):
         generate_section(sec_spec, sample_payload, llm, max_retries=1)
 
 
+def test_section_receives_compact_evidence_catalog(sample_payload):
+    """Verify Stage 2 prompt receives compact evidence_catalog_json matching sliced evidence."""
+    sound_ev = next(e.evidence_id for e in sample_payload.evidence_items if e.aspect_id == "sound")
+    sec_spec = OutlineSection(
+        section_id=SectionId.POSITIVE_THEMES,
+        title="Positive Themes",
+        purpose="Analyze strengths",
+        kpi_refs=["rating.average", "aspect.sound.mentions"],
+        aspect_ids=["sound"],
+        evidence_ids=[sound_ev],
+    )
+
+    captured_prompt = ""
+
+    class CapturingFakeChatModel(FakeListChatModel):
+        def invoke(self, input, *args, **kwargs):
+            nonlocal captured_prompt
+            captured_prompt = input.to_string() if hasattr(input, "to_string") else str(input)
+            return super().invoke(input, *args, **kwargs)
+
+    valid_json = make_valid_section_json(SectionId.POSITIVE_THEMES, sample_payload, permitted_ev_ids=[sound_ev])
+    llm = CapturingFakeChatModel(responses=[valid_json])
+
+    sec = generate_section(sec_spec, sample_payload, llm, max_retries=0)
+    assert isinstance(sec, ReportSection)
+
+    # Verify evidence_catalog_json was injected into prompt and is compact
+    assert "Permitted evidence catalog for this section" in captured_prompt
+    catalog_part = captured_prompt.split("Permitted evidence catalog for this section")[1].split("Rules for references")[0]
+    assert sound_ev in catalog_part
+    assert '"aspect_id":"sound"' in catalog_part or '"aspect_id": "sound"' in catalog_part
+    assert '"polarity":"positive"' in catalog_part or '"polarity": "positive"' in catalog_part
+    assert "snippet" not in catalog_part
+    assert "review_text" not in catalog_part
+
+    # Also test an aggregate section with no evidence items in spec
+    exec_spec = OutlineSection(
+        section_id=SectionId.EXECUTIVE_SUMMARY,
+        title="Executive Summary",
+        purpose="High-level summary",
+        kpi_refs=["rating.average", "aspect.sound.mentions"],
+    )
+    captured_exec_prompt = ""
+
+    class CapturingExecFakeChatModel(FakeListChatModel):
+        def invoke(self, input, *args, **kwargs):
+            nonlocal captured_exec_prompt
+            captured_exec_prompt = input.to_string() if hasattr(input, "to_string") else str(input)
+            return super().invoke(input, *args, **kwargs)
+
+    valid_exec_json = make_valid_section_json(SectionId.EXECUTIVE_SUMMARY, sample_payload, permitted_ev_ids=[])
+    llm_exec = CapturingExecFakeChatModel(responses=[valid_exec_json])
+
+    sec_exec = generate_section(exec_spec, sample_payload, llm_exec, max_retries=0)
+    assert isinstance(sec_exec, ReportSection)
+    assert "Permitted evidence catalog for this section (evidence_id, aspect_id, polarity):\n[]" in captured_exec_prompt
+
+
+def test_section_rejects_invented_and_unpermitted_evidence_ids(sample_payload):
+    """Verify that invented IDs like evidence_001 and unpermitted IDs are rejected with actionable hints."""
+    # 1. Aggregate section (EXECUTIVE_SUMMARY) has no permitted evidence
+    exec_spec = OutlineSection(
+        section_id=SectionId.EXECUTIVE_SUMMARY,
+        title="Executive Summary",
+        purpose="Summary",
+        kpi_refs=["rating.average", "aspect.sound.mentions"],
+    )
+    bad_exec_section = ReportSection(
+        section_id=SectionId.EXECUTIVE_SUMMARY,
+        title="Executive Summary",
+        claims=[
+            Claim(
+                claim_id="executive_summary-01",
+                text="The average rating was [[kpi:rating.average]] with strong claims.",
+                claim_type=ClaimType.OBSERVATION,
+                kpi_refs=["rating.average", "aspect.sound.mentions"],
+                evidence_ids=["evidence_001", "evidence_002"],
+            )
+        ],
+    )
+    errors = validate_section_references(bad_exec_section, sample_payload, exec_spec)
+    assert len(errors) == 1
+    assert "evidence_001" in errors[0]
+    assert "evidence_002" in errors[0]
+    assert "No review evidence is permitted for section 'executive_summary'" in errors[0]
+    assert "set evidence_ids to []" in errors[0]
+
+    # 2. Section with permitted evidence (POSITIVE_THEMES) rejects unpermitted IDs
+    sound_ev = next(e.evidence_id for e in sample_payload.evidence_items if e.aspect_id == "sound")
+    pos_spec = OutlineSection(
+        section_id=SectionId.POSITIVE_THEMES,
+        title="Positive Themes",
+        purpose="Strengths",
+        kpi_refs=["rating.average", "aspect.sound.mentions"],
+        aspect_ids=["sound"],
+        evidence_ids=[sound_ev],
+    )
+    bad_pos_section = ReportSection(
+        section_id=SectionId.POSITIVE_THEMES,
+        title="Positive Themes",
+        claims=[
+            Claim(
+                claim_id="positive_themes-01",
+                text="Sound had [[kpi:aspect.sound.mentions]] mentions.",
+                claim_type=ClaimType.OBSERVATION,
+                kpi_refs=["aspect.sound.mentions"],
+                evidence_ids=["EV9999", "evidence_001"],
+            )
+        ],
+    )
+    pos_errors = validate_section_references(bad_pos_section, sample_payload, pos_spec)
+    assert len(pos_errors) == 1
+    assert "EV9999" in pos_errors[0]
+    assert "evidence_001" in pos_errors[0]
+    assert "Permitted evidence IDs for section 'positive_themes'" in pos_errors[0]
+    assert sound_ev in pos_errors[0]
+
+
+def test_section_retry_feedback_recovers_from_invented_evidence_ids(sample_payload):
+    """Verify retry loop successfully recovers when given targeted feedback to clear evidence_ids on aggregate sections."""
+    exec_spec = OutlineSection(
+        section_id=SectionId.EXECUTIVE_SUMMARY,
+        title="Executive Summary",
+        purpose="Summary",
+        kpi_refs=["rating.average", "aspect.sound.mentions"],
+    )
+
+    # Attempt 0: Model invents evidence_001, evidence_002
+    attempt_0_data = {
+        "section_id": "executive_summary",
+        "title": "Executive Summary",
+        "claims": [
+            {
+                "claim_id": "executive_summary-01",
+                "text": "The overall average rating was [[kpi:rating.average]] across reviews.",
+                "claim_type": "observation",
+                "kpi_refs": ["rating.average"],
+                "evidence_ids": ["evidence_001", "evidence_002"],
+            }
+        ],
+    }
+
+    # Attempt 1: Model corrects evidence_ids to []
+    attempt_1_data = {
+        "section_id": "executive_summary",
+        "title": "Executive Summary",
+        "claims": [
+            {
+                "claim_id": "executive_summary-01",
+                "text": "The overall average rating was [[kpi:rating.average]] across reviews.",
+                "claim_type": "observation",
+                "kpi_refs": ["rating.average"],
+                "evidence_ids": [],
+            }
+        ],
+    }
+
+    llm = FakeListChatModel(responses=[json.dumps(attempt_0_data), json.dumps(attempt_1_data)])
+    sec = generate_section(exec_spec, sample_payload, llm, max_retries=1)
+
+    assert isinstance(sec, ReportSection)
+    assert sec.section_id == SectionId.EXECUTIVE_SUMMARY
+    assert sec.claims[0].evidence_ids == []
+    assert sec.claims[0].kpi_refs == ["rating.average"]
+
+
+def test_section_valid_evidence_survives_and_passes_verification(sample_payload):
+    """Verify valid evidence citations survive generation and pass complete guardrail verification."""
+    sound_ev = next(e.evidence_id for e in sample_payload.evidence_items if e.aspect_id == "sound")
+    sec_spec = OutlineSection(
+        section_id=SectionId.POSITIVE_THEMES,
+        title="Positive Themes",
+        purpose="Strengths",
+        kpi_refs=["rating.average", "aspect.sound.mentions"],
+        aspect_ids=["sound"],
+        evidence_ids=[sound_ev],
+    )
+    valid_json = make_valid_section_json(SectionId.POSITIVE_THEMES, sample_payload, permitted_ev_ids=[sound_ev])
+    llm = FakeListChatModel(responses=[valid_json])
+
+    sec = generate_section(sec_spec, sample_payload, llm, max_retries=0)
+    assert sec.claims[1].evidence_ids == [sound_ev]
+
+    # Verify with guardrails verify_report
+    report = Report(sections=[sec], prompt_version=PROMPT_VERSION, llm_model="fake-model")
+    summary, structural_issues = verify_report(report, sample_payload)
+    assert summary.verified == 2
+    assert summary.flagged == 0
+    # The claim check should have 0 issues for evidence
+    claim_check = next(c for c in summary.checks if c.claim_id == "positive_themes-02")
+    assert not any("evidence" in i.lower() for i in claim_check.issues)
+
+
+def test_section_receives_allowed_kpi_keys(sample_payload):
+    """Verify Stage 2 prompt receives the exact list of permitted KPI keys."""
+    sec_spec = OutlineSection(
+        section_id=SectionId.EXECUTIVE_SUMMARY,
+        title="Executive Summary",
+        purpose="Summary",
+        kpi_refs=["dataset.total_rows", "rating.average"],
+    )
+
+    captured_prompt = ""
+
+    class CapturingChatModel(FakeListChatModel):
+        def invoke(self, input, *args, **kwargs):
+            nonlocal captured_prompt
+            captured_prompt = input.to_string() if hasattr(input, "to_string") else str(input)
+            return super().invoke(input, *args, **kwargs)
+
+    valid_json = json.dumps({
+        "section_id": "executive_summary",
+        "title": "Executive Summary",
+        "claims": [
+            {
+                "claim_id": "executive_summary-01",
+                "text": "Total reviews: [[kpi:dataset.total_rows]] with rating [[kpi:rating.average]].",
+                "claim_type": "observation",
+                "kpi_refs": ["dataset.total_rows", "rating.average"],
+                "evidence_ids": [],
+            }
+        ],
+    })
+    llm = CapturingChatModel(responses=[valid_json])
+    sec = generate_section(sec_spec, sample_payload, llm, max_retries=0)
+    assert isinstance(sec, ReportSection)
+
+    # Check exact permitted KPI keys section
+    assert "Exact permitted KPI keys for this section:" in captured_prompt
+    assert '"dataset.total_rows"' in captured_prompt
+    assert '"rating.average"' in captured_prompt
+    allowed_block = captured_prompt.split("Exact permitted KPI keys for this section:")[1].split("Aspect statistics")[0]
+    assert "review_count" not in allowed_block
+    assert "aspect_count" not in allowed_block
+
+
+def test_section_rejects_unknown_and_invented_kpi_keys(sample_payload):
+    """Verify that unknown/invented KPI keys and placeholders (review_count, aspect_count, rating_impact) are rejected."""
+    exec_spec = OutlineSection(
+        section_id=SectionId.EXECUTIVE_SUMMARY,
+        title="Executive Summary",
+        purpose="Summary",
+        kpi_refs=["dataset.total_rows", "rating.average"],
+    )
+
+    # 1. Unknown kpi_refs and unknown placeholders in text
+    bad_section = ReportSection(
+        section_id=SectionId.EXECUTIVE_SUMMARY,
+        title="Executive Summary",
+        claims=[
+            Claim(
+                claim_id="executive_summary-01",
+                text="Analyzed [[kpi:review_count]] reviews across [[kpi:aspect_count]] aspects with impact [[kpi:rating_impact]].",
+                claim_type=ClaimType.OBSERVATION,
+                kpi_refs=["review_count", "aspect_count", "rating_impact"],
+                evidence_ids=[],
+            )
+        ],
+    )
+    errors = validate_section_references(bad_section, sample_payload, exec_spec)
+    assert len(errors) >= 2
+    kpi_err = next(e for e in errors if "unknown or unpermitted KPI keys" in e)
+    assert "review_count" in kpi_err
+    assert "aspect_count" in kpi_err
+    assert "rating_impact" in kpi_err
+    assert "dataset.total_rows" in kpi_err
+    assert "Exact permitted KPI keys for section 'executive_summary'" in kpi_err
+
+    ph_err = next(e for e in errors if "unknown placeholder KPI keys in text" in e)
+    assert "review_count" in ph_err
+    assert "aspect_count" in ph_err
+    assert "rating_impact" in ph_err
+
+    # 2. Undeclared placeholder: used in text but omitted from kpi_refs
+    undeclared_section = ReportSection(
+        section_id=SectionId.EXECUTIVE_SUMMARY,
+        title="Executive Summary",
+        claims=[
+            Claim(
+                claim_id="executive_summary-01",
+                text="The average rating was [[kpi:rating.average]] stars across the dataset.",
+                claim_type=ClaimType.OBSERVATION,
+                kpi_refs=["dataset.total_rows"],  # misses rating.average
+                evidence_ids=[],
+            )
+        ],
+    )
+    und_errors = validate_section_references(undeclared_section, sample_payload, exec_spec)
+    assert any("did not list them in kpi_refs" in e for e in und_errors)
+
+
+def test_section_retry_recovers_from_invented_kpis(sample_payload):
+    """Verify retry loop successfully recovers when attempt 0 invents review_count / aspect_count and attempt 1 uses permitted keys."""
+    exec_spec = OutlineSection(
+        section_id=SectionId.EXECUTIVE_SUMMARY,
+        title="Executive Summary",
+        purpose="Summary",
+        kpi_refs=["dataset.total_rows", "rating.average"],
+    )
+
+    # Attempt 0: Model invents review_count, aspect_count, and cites EV0001
+    attempt_0_data = {
+        "section_id": "executive_summary",
+        "title": "Executive Summary",
+        "claims": [
+            {
+                "claim_id": "executive_summary-01",
+                "text": "We analyzed [[kpi:review_count]] reviews with average rating [[kpi:rating.average]].",
+                "claim_type": "observation",
+                "kpi_refs": ["review_count", "rating.average"],
+                "evidence_ids": ["EV0001"],
+            }
+        ],
+    }
+
+    # Attempt 1: Model fixes to dataset.total_rows and evidence_ids: []
+    attempt_1_data = {
+        "section_id": "executive_summary",
+        "title": "Executive Summary",
+        "claims": [
+            {
+                "claim_id": "executive_summary-01",
+                "text": "We analyzed [[kpi:dataset.total_rows]] reviews with average rating [[kpi:rating.average]].",
+                "claim_type": "observation",
+                "kpi_refs": ["dataset.total_rows", "rating.average"],
+                "evidence_ids": [],
+            }
+        ],
+    }
+
+    llm = FakeListChatModel(responses=[json.dumps(attempt_0_data), json.dumps(attempt_1_data)])
+    sec = generate_section(exec_spec, sample_payload, llm, max_retries=1)
+
+    assert isinstance(sec, ReportSection)
+    assert sec.section_id == SectionId.EXECUTIVE_SUMMARY
+    assert sec.claims[0].kpi_refs == ["dataset.total_rows", "rating.average"]
+    assert sec.claims[0].evidence_ids == []
+    assert "[[kpi:dataset.total_rows]]" in sec.claims[0].text
+
+
+def test_aggregate_section_claims_omit_evidence_when_none_permitted(sample_payload):
+    """Verify that aggregate sections with no permitted evidence reject citations to EV0001/EV0002 with explicit directives."""
+    exec_spec = OutlineSection(
+        section_id=SectionId.EXECUTIVE_SUMMARY,
+        title="Executive Summary",
+        purpose="Summary",
+        kpi_refs=["dataset.total_rows"],
+        aspect_ids=[],
+        evidence_ids=[],
+    )
+    bad_section = ReportSection(
+        section_id=SectionId.EXECUTIVE_SUMMARY,
+        title="Executive Summary",
+        claims=[
+            Claim(
+                claim_id="executive_summary-01",
+                text="The dataset contains [[kpi:dataset.total_rows]] reviews.",
+                claim_type=ClaimType.OBSERVATION,
+                kpi_refs=["dataset.total_rows"],
+                evidence_ids=["EV0001", "EV0002"],
+            )
+        ],
+    )
+    errors = validate_section_references(bad_section, sample_payload, exec_spec)
+    assert len(errors) == 1
+    assert "EV0001" in errors[0]
+    assert "EV0002" in errors[0]
+    assert "No review evidence is permitted for section 'executive_summary'" in errors[0]
+    assert "Do NOT cite EV0001, EV0002, or any other ID." in errors[0]
+
+
+def test_existing_evidence_counts_and_stable_ids_unchanged(sample_payload):
+    """Verify that evidence items remain deterministic with stable EV#### IDs and correct counts."""
+    assert len(sample_payload.evidence_items) > 0
+    for e in sample_payload.evidence_items:
+        assert e.evidence_id.startswith("EV")
+        assert len(e.evidence_id) == 6  # EV####
+    # Check that known aspects have stable example evidence IDs
+    sound_aspect = next(a for a in sample_payload.aspects if a.aspect_id == "sound")
+    assert len(sound_aspect.example_evidence_ids) > 0
+    assert all(eid.startswith("EV") for eid in sound_aspect.example_evidence_ids)
+
+
 # ---------------------------------------------------------------------------
 # 5. Caching Integration Tests for Outline and Section
 # ---------------------------------------------------------------------------
@@ -356,7 +858,7 @@ def test_caching_outline_and_section(tmp_path, sample_payload):
         section_id=SectionId.RATING_ANALYSIS,
         title="Rating Analysis",
         purpose="Analyze ratings",
-        kpi_refs=["rating.average"],
+        kpi_refs=["rating.average", "aspect.sound.mentions"],
     )
     valid_sec_json = make_valid_section_json(SectionId.RATING_ANALYSIS, sample_payload)
     llm_sec = FakeListChatModel(responses=[valid_sec_json])
@@ -383,4 +885,260 @@ def test_full_report_generation(sample_payload):
     report = generate_full_report(outline, sample_payload, llm, max_retries=0)
     assert len(report.sections) == 10
     assert report.prompt_version == PROMPT_VERSION
+
+
+# ---------------------------------------------------------------------------
+# 7. Robustness, Reference Validation, and Retry Tests (a-g)
+# ---------------------------------------------------------------------------
+def test_retry_feedback_contains_validator_error_and_permitted_keys(sample_payload, monkeypatch):
+    """(a) When a section fails validation, retry feedback contains validator error and permitted keys."""
+    sound_ev = next(e.evidence_id for e in sample_payload.evidence_items if e.aspect_id == "sound")
+    sec_spec = OutlineSection(
+        section_id=SectionId.POSITIVE_THEMES,
+        title="Positive Themes",
+        purpose="Cover positive aspects",
+        aspect_ids=["sound"],
+        evidence_ids=[sound_ev],
+    )
+
+    invalid_resp = json.dumps({
+        "section_id": "positive_themes",
+        "title": "Positive Themes",
+        "claims": [
+            {
+                "claim_id": "positive_themes-01",
+                "text": "Customers praise the audio output.",
+                "claim_type": "observation",
+                "kpi_refs": ["invalid.hallucinated.key"],
+                "evidence_ids": [sound_ev],
+            }
+        ]
+    })
+    valid_resp = json.dumps({
+        "section_id": "positive_themes",
+        "title": "Positive Themes",
+        "claims": [
+            {
+                "claim_id": "positive_themes-01",
+                "text": "Customers praise the audio output.",
+                "claim_type": "observation",
+                "kpi_refs": ["sentiment.pct.positive"],
+                "evidence_ids": [sound_ev],
+            }
+        ]
+    })
+
+    captured_inputs = []
+    from llm import report_generator
+    orig_create_chain = report_generator.create_section_chain
+
+    class TrackingChain:
+        def __init__(self, inner):
+            self.inner = inner
+
+        def invoke(self, inputs):
+            captured_inputs.append(dict(inputs))
+            return self.inner.invoke(inputs)
+
+    def mock_create_chain(llm):
+        return TrackingChain(orig_create_chain(llm))
+
+    monkeypatch.setattr(report_generator, "create_section_chain", mock_create_chain)
+
+    llm = FakeListChatModel(responses=[invalid_resp, valid_resp])
+    sec = generate_section(sec_spec, sample_payload, llm, max_retries=1)
+
+    assert sec.section_id == SectionId.POSITIVE_THEMES
+    assert len(captured_inputs) == 2
+    # First attempt: error_feedback is empty
+    assert captured_inputs[0]["error_feedback"] == ""
+    # Second attempt: error_feedback contains validator error and permitted keys
+    feedback = captured_inputs[1]["error_feedback"]
+    assert "invalid.hallucinated.key" in feedback
+    assert "Exact permitted KPI keys for section 'positive_themes'" in feedback
+    assert "sentiment.pct.positive" in feedback
+
+
+def test_persistent_failure_exhausts_retries_and_raises_clear_error(sample_payload):
+    """(b) Persistent reference failure exhausts max_retries and raises clear error."""
+    sound_ev = next(e.evidence_id for e in sample_payload.evidence_items if e.aspect_id == "sound")
+    sec_spec = OutlineSection(
+        section_id=SectionId.POSITIVE_THEMES,
+        title="Positive Themes",
+        purpose="Cover positive aspects",
+        aspect_ids=["sound"],
+        evidence_ids=[sound_ev],
+    )
+    invalid_resp = json.dumps({
+        "section_id": "positive_themes",
+        "title": "Positive Themes",
+        "claims": [
+            {
+                "claim_id": "positive_themes-01",
+                "text": "Customers praise the audio output.",
+                "claim_type": "observation",
+                "kpi_refs": ["fake.key.always"],
+                "evidence_ids": [sound_ev],
+            }
+        ]
+    })
+
+    llm = FakeListChatModel(responses=[invalid_resp, invalid_resp, invalid_resp])
+    with pytest.raises(ValueError, match="retry limit reached after 3 attempts"):
+        generate_section(sec_spec, sample_payload, llm, max_retries=2)
+
+
+def test_claim_with_valid_evidence_and_empty_kpi_refs_passes(sample_payload):
+    """(c) Validator accepts empty kpi_refs when valid evidence_ids are present, and fails when neither is valid."""
+    sound_ev = next(e.evidence_id for e in sample_payload.evidence_items if e.aspect_id == "sound")
+    sec_spec = OutlineSection(
+        section_id=SectionId.POSITIVE_THEMES,
+        title="Positive Themes",
+        purpose="Cover positive aspects",
+        aspect_ids=["sound"],
+        evidence_ids=[sound_ev],
+    )
+
+    # 1. Valid claim with empty kpi_refs and valid evidence_id
+    claim_valid = Claim(
+        claim_id="positive_themes-01",
+        text="Reviewers frequently note that sound clarity is excellent across frequencies.",
+        claim_type=ClaimType.OBSERVATION,
+        kpi_refs=[],
+        evidence_ids=[sound_ev],
+    )
+    sec_valid = ReportSection(
+        section_id=SectionId.POSITIVE_THEMES,
+        title="Positive Themes",
+        claims=[claim_valid],
+    )
+    errs = validate_section_references(sec_valid, sample_payload, sec_spec)
+    assert errs == []
+
+    # 2. Non-method claim with both kpi_refs and evidence_ids empty fails Pydantic schema validation
+    with pytest.raises(ValueError, match="needs at least one kpi_ref or evidence_id"):
+        Claim(
+            claim_id="positive_themes-02",
+            text="Reviewers note that battery life is very long.",
+            claim_type=ClaimType.OBSERVATION,
+            kpi_refs=[],
+            evidence_ids=[],
+        )
+
+
+def test_unknown_or_unpermitted_kpi_key_is_rejected(sample_payload):
+    """(d) Unknown or unpermitted KPI key is rejected (e.g. 'KPI:POSITIVE_SENTIMENT')."""
+    sound_ev = next(e.evidence_id for e in sample_payload.evidence_items if e.aspect_id == "sound")
+    sec_spec = OutlineSection(
+        section_id=SectionId.POSITIVE_THEMES,
+        title="Positive Themes",
+        purpose="Cover positive aspects",
+        aspect_ids=["sound"],
+        evidence_ids=[sound_ev],
+    )
+
+    claim_bad = Claim(
+        claim_id="positive_themes-01",
+        text="Reviewers express strong [[kpi:aspect.sound.positive_pct]] sentiment.",
+        claim_type=ClaimType.OBSERVATION,
+        kpi_refs=["KPI:POSITIVE_SENTIMENT", "aspect.sound.positive_pct"],
+        evidence_ids=[sound_ev],
+    )
+    sec_bad = ReportSection(
+        section_id=SectionId.POSITIVE_THEMES,
+        title="Positive Themes",
+        claims=[claim_bad],
+    )
+    errs = validate_section_references(sec_bad, sample_payload, sec_spec)
+    assert len(errs) >= 1
+    assert any("KPI:POSITIVE_SENTIMENT" in e for e in errs)
+
+
+def test_connection_error_fails_fast_without_retrying(sample_payload):
+    """(e) Connection error fails fast without retrying."""
+    import httpx
+
+    sec_spec = OutlineSection(
+        section_id=SectionId.POSITIVE_THEMES,
+        title="Positive Themes",
+        purpose="Cover positive aspects",
+    )
+
+    call_count = 0
+
+    class FailingChatModel(FakeListChatModel):
+        def _generate(self, *args, **kwargs):
+            nonlocal call_count
+            call_count += 1
+            raise httpx.ConnectError("Connection refused by target machine")
+
+    failing_llm = FailingChatModel(responses=[])
+
+    with pytest.raises(ConnectionError, match="LLM endpoint unreachable"):
+        generate_section(sec_spec, sample_payload, failing_llm, max_retries=2)
+
+    # Must fail fast on attempt 0 without retrying
+    assert call_count == 1
+
+
+def test_health_check_passes_and_fails(monkeypatch):
+    """(f) Health check passes when model is present, fails when endpoint unreachable or model missing."""
+    import httpx
+    from unittest.mock import MagicMock
+    from config.settings import AppSettings
+    from llm.factory import check_llm_health
+
+    cfg = AppSettings(
+        llm_provider="ollama",
+        ollama_base_url="http://127.0.0.1:11434",
+        ollama_model="llama3.1:8b",
+    )
+
+    # 1. Successful health check
+    mock_resp_ok = MagicMock()
+    mock_resp_ok.status_code = 200
+    mock_resp_ok.json.return_value = {"models": [{"name": "llama3.1:8b"}]}
+    monkeypatch.setattr(httpx, "get", lambda url, timeout: mock_resp_ok)
+
+    check_llm_health(cfg)  # Does not raise
+
+    # 2. Configured model missing from Ollama
+    mock_resp_missing = MagicMock()
+    mock_resp_missing.status_code = 200
+    mock_resp_missing.json.return_value = {"models": [{"name": "mistral:latest"}]}
+    monkeypatch.setattr(httpx, "get", lambda url, timeout: mock_resp_missing)
+
+    with pytest.raises(ValueError, match="Configured model 'llama3.1:8b' not found in Ollama"):
+        check_llm_health(cfg)
+
+    # 3. Endpoint unreachable
+    def mock_get_fail(url, timeout):
+        raise httpx.ConnectError("Connection refused")
+
+    monkeypatch.setattr(httpx, "get", mock_get_fail)
+    with pytest.raises(ConnectionError, match="LLM endpoint unreachable at http://127.0.0.1:11434"):
+        check_llm_health(cfg)
+
+
+def test_ollama_num_ctx_passed_to_chatollama(monkeypatch):
+    """(g) ollama_num_ctx setting exists and is passed to ChatOllama."""
+    from unittest.mock import MagicMock
+    import sys
+    from config.settings import AppSettings
+    from llm.factory import get_llm
+
+    cfg = AppSettings(ollama_num_ctx=4096)
+    assert cfg.ollama_num_ctx == 4096
+
+    mock_chat_ollama = MagicMock()
+    mock_langchain_ollama = MagicMock()
+    mock_langchain_ollama.ChatOllama = mock_chat_ollama
+    monkeypatch.setitem(sys.modules, "langchain_ollama", mock_langchain_ollama)
+
+    monkeypatch.setattr("llm.factory.get_settings", lambda: cfg)
+    get_llm(provider="ollama")
+
+    assert mock_chat_ollama.called
+    kwargs = mock_chat_ollama.call_args.kwargs
+    assert kwargs.get("num_ctx") == 4096
 

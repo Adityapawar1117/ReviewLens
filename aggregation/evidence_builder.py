@@ -358,6 +358,19 @@ def build_evidence_payload(
         trim_warning=trim_warning,
     )
 
+    # Ensure dataset PII redactions KPI exists in kpi_store
+    if not kpi_store.has("dataset.pii_redactions"):
+        pii_total = sum(summary.pii_redactions.values()) if summary.pii_redactions else 0
+        kpi_store.add(
+            KPIValue(
+                key="dataset.pii_redactions",
+                label="PII Redactions",
+                value=pii_total,
+                unit="count",
+                n=summary.total_rows,
+            )
+        )
+
     return EvidencePayload(
         dataset_summary=summary,
         kpis=kpi_store,
@@ -446,6 +459,15 @@ def payload_prompt_parts(payload: EvidencePayload) -> Dict[str, str]:
             }
         )
 
+    evidence_catalog_data: List[Dict[str, str]] = [
+        {
+            "evidence_id": e.evidence_id,
+            "aspect_id": e.aspect_id,
+            "polarity": e.polarity.value,
+        }
+        for e in sorted(payload.evidence_items, key=lambda x: x.evidence_id)
+    ]
+
     return {
         "business_context_json": json.dumps(
             payload.business_context.model_dump(),
@@ -467,6 +489,12 @@ def payload_prompt_parts(payload: EvidencePayload) -> Dict[str, str]:
         ),
         "aspects_json": json.dumps(
             aspects_data,
+            sort_keys=True,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ),
+        "evidence_catalog_json": json.dumps(
+            evidence_catalog_data,
             sort_keys=True,
             ensure_ascii=False,
             separators=(",", ":"),

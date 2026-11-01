@@ -12,6 +12,7 @@ from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
 from config.settings import get_settings
 from core.contracts import BusinessContext, EvidencePayload
+from llm.prompts import PROMPT_VERSION
 from llm.schemas import REQUIRED_SECTIONS, IssueCode, SectionId
 from pipeline.manifest import build_run_manifest, compute_dataset_hash
 from pipeline.orchestrator import PipelineResult, run_pipeline
@@ -28,7 +29,7 @@ def make_valid_outline_json() -> str:
                 "section_id": s.value,
                 "title": f"Title for {s.value}",
                 "purpose": f"Purpose for {s.value}",
-                "kpi_refs": ["rating.average"] if s == SectionId.RATING_ANALYSIS else [],
+                "kpi_refs": ["rating.average", "aspect.sound.mentions"],
                 "aspect_ids": ["sound"] if s in (SectionId.POSITIVE_THEMES, SectionId.ASPECT_PRIORITY) else [],
                 "evidence_ids": ["EV0001"] if s == SectionId.POSITIVE_THEMES else [],
             }
@@ -41,6 +42,7 @@ def make_valid_outline_json() -> str:
 def make_valid_section_json(section_id: SectionId, extra_text: str = "") -> str:
     """Generate a valid ReportSection JSON with 2 valid observation claims."""
     sec_name = section_id.value
+    ev_ids = ["EV0001"] if section_id == SectionId.POSITIVE_THEMES else []
     data = {
         "section_id": sec_name,
         "title": f"Title for {sec_name}",
@@ -57,7 +59,7 @@ def make_valid_section_json(section_id: SectionId, extra_text: str = "") -> str:
                 "text": "Mentions were recorded for sound quality with high positive feedback.",
                 "claim_type": "observation",
                 "kpi_refs": ["aspect.sound.mentions"],
-                "evidence_ids": ["EV0001"],
+                "evidence_ids": ev_ids,
             },
         ],
     }
@@ -136,7 +138,7 @@ def test_pipeline_e2e_successful_run(tmp_path):
     assert result.manifest.row_count == 20
     assert result.manifest.column_mapping == mapping
     assert len(result.manifest.dataset_sha256) == 64
-    assert result.manifest.prompt_version == "2026-10-v1"
+    assert result.manifest.prompt_version == PROMPT_VERSION
     assert "pandas" in result.manifest.package_versions
 
     # 6. Progress callback assertions

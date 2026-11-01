@@ -252,6 +252,9 @@ def run_pipeline(
 
     # 6. Stage 1 LLM Outline Generation
     _notify("Generating report outline", 0.75)
+    if llm is None and config.llm_provider.lower() == "ollama":
+        from llm.factory import check_llm_health
+        check_llm_health(config)
     target_llm = llm if llm is not None else get_llm(provider=config.llm_provider, temperature=0.0)
 
     try:

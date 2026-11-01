@@ -10,6 +10,7 @@ from aggregation.evidence_builder import payload_prompt_parts
 from core.contracts import EvidencePayload
 from llm.chains import create_outline_chain, get_outline_parser
 from llm.prompts import OUTLINE_PROMPT, PROMPT_VERSION, RETRY_FEEDBACK_TEMPLATE
+from llm.report_generator import _is_connection_error
 from llm.schemas import REQUIRED_SECTIONS, ReportOutline
 from pipeline.cache import compute_prompt_hash, get_cached_llm_response, set_cached_llm_response
 
@@ -30,17 +31,38 @@ def validate_outline_references(outline: ReportOutline, payload: EvidencePayload
         # 1. Check KPI refs
         unknown_kpis = [k for k in sec.kpi_refs if not payload.kpis.has(k)]
         if unknown_kpis:
-            errors.append(f"Section '{sec_name}' references unknown KPI keys: {unknown_kpis}")
+            hints: List[str] = []
+            for k in unknown_kpis:
+                prefixed = f"dataset.{k}"
+                if payload.kpis.has(prefixed):
+                    hints.append(f"did you mean '{prefixed}'?")
+                elif k in ("date_range", "dataset.date_range"):
+                    hints.append("use 'dataset.date_start' and/or 'dataset.date_end'")
+            hint_str = f" (Hint: {', '.join(hints)})" if hints else ""
+            errors.append(
+                f"Section '{sec_name}' references unknown KPI keys: {unknown_kpis}. "
+                f"KPI keys must match the exact 'key' in the KPI catalog (e.g. 'dataset.total_rows', 'rating.average').{hint_str}"
+            )
 
         # 2. Check Aspect IDs
         unknown_asps = [aid for aid in sec.aspect_ids if aid not in known_aspects]
         if unknown_asps:
-            errors.append(f"Section '{sec_name}' references unknown aspect IDs: {unknown_asps}")
+            errors.append(
+                f"Section '{sec_name}' references unknown aspect IDs: {unknown_asps}. "
+                f"Allowed aspect IDs: {sorted(known_aspects)}"
+            )
 
         # 3. Check Evidence IDs
         unknown_evs = [eid for eid in sec.evidence_ids if eid not in known_evidence]
         if unknown_evs:
-            errors.append(f"Section '{sec_name}' references unknown evidence IDs: {unknown_evs}")
+            empty_hint = ""
+            from llm.schemas import SectionId
+            if sec.section_id in (SectionId.DATASET_OVERVIEW, SectionId.METHODOLOGY, SectionId.EXECUTIVE_SUMMARY):
+                empty_hint = " For non-theme/methodology sections, set evidence_ids to []."
+            errors.append(
+                f"Section '{sec_name}' references unknown evidence IDs: {unknown_evs}. "
+                f"Evidence IDs must only be chosen from the Available evidence catalog.{empty_hint}"
+            )
 
     return errors
 
@@ -65,6 +87,7 @@ def generate_outline(
         "business_context_json": prompt_parts["business_context_json"],
         "kpi_catalog_json": prompt_parts["kpi_catalog_json"],
         "aspects_json": prompt_parts["aspects_json"],
+        "evidence_catalog_json": prompt_parts["evidence_catalog_json"],
         "dataset_summary_json": prompt_parts["dataset_summary_json"],
         "format_instructions": format_instructions,
     }
@@ -132,6 +155,9 @@ def generate_outline(
             return outline
 
         except Exception as exc:
+            if _is_connection_error(exc):
+                logger.error("LLM connection error during outline generation: %s", exc)
+                raise ConnectionError(f"LLM endpoint unreachable during outline generation: {exc}") from exc
             # If exc was already our ValueError from retry exhaustion, re-raise it
             if attempt == max_retries:
                 logger.error("Outline generation retry limit reached: %s", exc)

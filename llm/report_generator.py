@@ -5,13 +5,13 @@ import json
 import logging
 import re
 from pathlib import Path
-from typing import Any, List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 from aggregation.evidence_builder import slice_payload
 from core.contracts import EvidencePayload
 from llm.chains import create_section_chain, get_section_parser
 from llm.prompts import PROMPT_VERSION, RETRY_FEEDBACK_TEMPLATE, SECTION_PROMPT
-from llm.schemas import OutlineSection, Report, ReportOutline, ReportSection
+from llm.schemas import OutlineSection, Report, ReportOutline, ReportSection, SectionId
 from pipeline.cache import compute_prompt_hash, get_cached_llm_response, set_cached_llm_response
 
 logger = logging.getLogger(__name__)
@@ -19,12 +19,63 @@ logger = logging.getLogger(__name__)
 _PLACEHOLDER_REGEX = re.compile(r"\[\[kpi:([a-z0-9_.]+)\]\]")
 
 
+def _is_connection_error(exc: BaseException) -> bool:
+    """Return True if exc or its causes indicate an unreachable network/endpoint."""
+    try:
+        import httpx
+        httpx_connect = (httpx.ConnectError, httpx.ConnectTimeout)
+    except ImportError:
+        httpx_connect = ()
+
+    conn_types = (ConnectionError, ConnectionRefusedError) + httpx_connect
+    cur: Optional[BaseException] = exc
+    while cur is not None:
+        if isinstance(cur, conn_types):
+            return True
+        cur = cur.__cause__ or cur.__context__
+
+    exc_str = str(exc).lower()
+    return any(sig in exc_str for sig in ("connection refused", "winerror 10013", "connecterror"))
+
+
+def get_effective_section_kpi_refs(
+    section_spec: OutlineSection,
+    payload: EvidencePayload,
+) -> List[str]:
+    """Return effective KPI keys permitted for a section, including section-specific canonical defaults.
+
+    Only adds keys that already exist in the KPI store.
+    """
+    refs = list(section_spec.kpi_refs)
+    if section_spec.section_id == SectionId.EXECUTIVE_SUMMARY and not refs:
+        defaults = [
+            "dataset.total_rows",
+            "dataset.accepted_rows",
+            "rating.average",
+            "sentiment.pct.positive",
+            "sentiment.pct.negative",
+        ]
+        refs.extend(k for k in defaults if payload.kpis.has(k))
+    elif section_spec.section_id == SectionId.POSITIVE_THEMES:
+        for k in ("sentiment.pct.positive", "rating.average"):
+            if payload.kpis.has(k) and k not in refs:
+                refs.append(k)
+    elif section_spec.section_id == SectionId.NEGATIVE_THEMES:
+        if payload.kpis.has("sentiment.pct.negative") and "sentiment.pct.negative" not in refs:
+            refs.append("sentiment.pct.negative")
+    elif section_spec.section_id == SectionId.METHODOLOGY:
+        for k in ("dataset.total_rows", "dataset.accepted_rows"):
+            if payload.kpis.has(k) and k not in refs:
+                refs.append(k)
+    return refs
+
+
 def validate_section_references(
     section: ReportSection,
     payload: EvidencePayload,
     section_spec: Optional[OutlineSection] = None,
 ) -> List[str]:
-    """Validate that all KPI keys, placeholders, and evidence IDs cited in the section exist in the payload.
+    """Validate that all KPI keys, placeholders, and evidence IDs cited in the section exist in the payload and are permitted for this section.
 
     Returns a list of error strings; empty if all references are valid.
     """
@@ -35,27 +86,122 @@ def validate_section_references(
             f"Generated section_id '{section.section_id.value}' does not match expected '{section_spec.section_id.value}'"
         )
 
-    known_evidence = payload.evidence_id_set()
+    # Determine permitted evidence IDs for this section
+    known_payload_evidence = payload.evidence_id_set()
+    if section_spec is not None:
+        aspect_set = set(section_spec.aspect_ids)
+        aspect_ev_ids = {
+            eid
+            for a in payload.aspects
+            if a.aspect_id in aspect_set
+            for eid in a.example_evidence_ids
+        }
+        permitted_evidence = (set(section_spec.evidence_ids) | aspect_ev_ids) & known_payload_evidence
+    else:
+        permitted_evidence = known_payload_evidence
+
+    # Determine permitted KPI keys for this section
+    if section_spec is not None:
+        effective_sec_kpi_refs = get_effective_section_kpi_refs(section_spec, payload)
+        aspect_set = set(section_spec.aspect_ids)
+        aspect_kpi_keys = {
+            k
+            for a in payload.aspects
+            if a.aspect_id in aspect_set
+            for k in payload.kpis.values.keys()
+            if k.startswith(f"aspect.{a.aspect_id}.")
+        }
+        permitted_kpis = (set(effective_sec_kpi_refs) | aspect_kpi_keys) & set(payload.kpis.values.keys())
+    else:
+        permitted_kpis = set(payload.kpis.values.keys())
+
+    sec_name = section.section_id.value
 
     for claim in section.claims:
         cid = claim.claim_id
 
-        # 1. Check KPI refs
-        unknown_kpis = [k for k in claim.kpi_refs if not payload.kpis.has(k)]
+        # 1. Check KPI refs against permitted_kpis
+        unknown_kpis = [k for k in claim.kpi_refs if k not in permitted_kpis]
         if unknown_kpis:
-            errors.append(f"Claim '{cid}' references unknown KPI keys: {unknown_kpis}")
+            hints: List[str] = []
+            for k in unknown_kpis:
+                if k in ("review_count", "total_reviews"):
+                    if "dataset.total_rows" in permitted_kpis:
+                        hints.append("for review count, use 'dataset.total_rows'")
+                    else:
+                        hints.append("'review_count' does not exist; use 'dataset.total_rows' if available or omit")
+                elif k == "rating_impact":
+                    hints.append(
+                        "bare 'rating_impact' does not exist; use full dotted form like "
+                        "'aspect.<aspect_id>.rating_impact' if permitted for this section, or leave kpi_refs empty"
+                    )
+                elif k in ("aspect_count", "aspect_impact"):
+                    hints.append(f"'{k}' does not exist in the KPI catalog; omit this unsupported claim")
+                elif f"dataset.{k}" in permitted_kpis:
+                    hints.append(f"did you mean 'dataset.{k}'?")
+                elif k in ("date_range", "dataset.date_range"):
+                    hints.append("use 'dataset.date_start' and/or 'dataset.date_end'")
+            hint_str = f" (Hint: {', '.join(hints)})" if hints else ""
+            errors.append(
+                f"Claim '{cid}' references unknown or unpermitted KPI keys: {unknown_kpis}. "
+                f"Exact permitted KPI keys for section '{sec_name}': {sorted(permitted_kpis)}. "
+                "Copy keys exactly from this list; if none fit a claim, cite valid evidence IDs and leave kpi_refs empty ([]). "
+                f"Never invent bare keys like 'review_count', 'aspect_count', 'aspect_impact', or unprefixed 'rating_impact' (use the full dotted form 'aspect.<aspect_id>.rating_impact' if permitted).{hint_str}"
+            )
 
-        # 2. Check Evidence IDs
-        unknown_evs = [eid for eid in claim.evidence_ids if eid not in known_evidence]
+        # 2. Check Evidence IDs against permitted evidence for this section
+        unknown_evs = [eid for eid in claim.evidence_ids if eid not in permitted_evidence]
         if unknown_evs:
-            errors.append(f"Claim '{cid}' references unknown evidence IDs: {unknown_evs}")
+            if not permitted_evidence:
+                hint = (
+                    f"No review evidence is permitted for section '{sec_name}'; "
+                    "set evidence_ids to [] for all claims in this section (supporting kpi_refs is sufficient). "
+                    "Do NOT cite EV0001, EV0002, or any other ID."
+                )
+            else:
+                hint = (
+                    f"Permitted evidence IDs for section '{sec_name}': {sorted(permitted_evidence)}. "
+                    "Choose only from these permitted IDs, or set evidence_ids to [] if the claim "
+                    "is an aggregate observation. Never invent placeholder IDs like 'evidence_001'."
+                )
+            errors.append(
+                f"Claim '{cid}' references unknown or unpermitted evidence IDs: {unknown_evs}. {hint}"
+            )
 
         # 3. Check [[kpi:key]] placeholders in text
         placeholders = _PLACEHOLDER_REGEX.findall(claim.text)
-        unknown_placeholders = [pk for pk in placeholders if not payload.kpis.has(pk)]
+        unknown_placeholders = [pk for pk in placeholders if pk not in permitted_kpis]
         if unknown_placeholders:
+            hints = []
+            for pk in unknown_placeholders:
+                if pk in ("review_count", "total_reviews"):
+                    if "dataset.total_rows" in permitted_kpis:
+                        hints.append("for review count, use [[kpi:dataset.total_rows]]")
+                    else:
+                        hints.append("'review_count' does not exist; omit placeholder")
+                elif pk == "rating_impact":
+                    hints.append(
+                        "bare 'rating_impact' does not exist; use full dotted form like "
+                        "'[[kpi:aspect.<aspect_id>.rating_impact]]' if permitted for this section"
+                    )
+                elif pk in ("aspect_count", "aspect_impact"):
+                    hints.append(f"'{pk}' does not exist in the KPI catalog; omit placeholder")
+                elif f"dataset.{pk}" in permitted_kpis:
+                    hints.append(f"did you mean '[[kpi:dataset.{pk}]]'?")
+                elif pk in ("date_range", "dataset.date_range"):
+                    hints.append("use '[[kpi:dataset.date_start]]' and/or '[[kpi:dataset.date_end]]'")
+            hint_str = f" (Hint: {', '.join(hints)})" if hints else ""
             errors.append(
-                f"Claim '{cid}' contains unknown placeholder KPI keys in text: {unknown_placeholders}"
+                f"Claim '{cid}' contains unknown placeholder KPI keys in text: {unknown_placeholders}. "
+                f"Exact permitted KPI keys for section '{sec_name}': {sorted(permitted_kpis)}.{hint_str}"
+            )
+
+        # 4. Consistency: every placeholder in text must also be declared in claim.kpi_refs
+        undeclared_placeholders = [pk for pk in placeholders if pk in permitted_kpis and pk not in claim.kpi_refs]
+        if undeclared_placeholders:
+            errors.append(
+                f"Claim '{cid}' uses placeholder(s) {sorted(undeclared_placeholders)} in text but did not list them in kpi_refs. "
+                "Every placeholder key used in text must also appear in the claim's kpi_refs."
             )
 
     return errors
@@ -73,9 +219,11 @@ def generate_section(
     Retries on parsing or reference validation errors up to `max_retries`.
     Caches valid sections if `cache_dir` is provided.
     """
+    effective_kpi_refs = get_effective_section_kpi_refs(section_spec, payload)
+
     sliced = slice_payload(
         payload=payload,
-        kpi_refs=section_spec.kpi_refs,
+        kpi_refs=effective_kpi_refs,
         aspect_ids=section_spec.aspect_ids,
         evidence_ids=section_spec.evidence_ids,
     )
@@ -97,11 +245,38 @@ def generate_section(
 
     format_instructions = get_section_parser().get_format_instructions()
 
+    allowed_kpi_keys = sorted(
+        set(entry["key"] for entry in sliced["kpi_catalog"])
+        | {
+            k
+            for a in sliced["aspects"]
+            for k in payload.kpis.values.keys()
+            if k.startswith(f"aspect.{a.aspect_id}.")
+        }
+    )
+
+    evidence_catalog_data: List[Dict[str, Any]] = [
+        {
+            "evidence_id": e.evidence_id,
+            "aspect_id": e.aspect_id,
+            "polarity": e.polarity.value if e.polarity else None,
+        }
+        for e in sorted(sliced["evidence_items"], key=lambda x: x.evidence_id)
+    ]
+
     inputs = {
         "section_spec_json": json.dumps(section_spec.model_dump(), indent=2),
+        "current_section_id": section_spec.section_id.value,
         "kpi_catalog_json": json.dumps(sliced["kpi_catalog"], indent=2),
+        "allowed_kpi_keys_json": json.dumps(allowed_kpi_keys),
         "aspects_json": json.dumps(aspects_data, indent=2),
         "evidence_json": json.dumps([e.model_dump() for e in sliced["evidence_items"]], indent=2),
+        "evidence_catalog_json": json.dumps(
+            evidence_catalog_data,
+            sort_keys=True,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ),
         "error_feedback": "",
         "format_instructions": format_instructions,
     }
@@ -112,7 +287,7 @@ def generate_section(
 
     cache_payload_data = {
         "section_id": section_spec.section_id.value,
-        "kpi_refs": sorted(section_spec.kpi_refs),
+        "kpi_refs": sorted(effective_kpi_refs),
         "aspect_ids": sorted(section_spec.aspect_ids),
         "evidence_ids": sorted(section_spec.evidence_ids),
     }
@@ -191,6 +366,15 @@ def generate_section(
             return section
 
         except Exception as exc:
+            if _is_connection_error(exc):
+                logger.error(
+                    "LLM connection error generating section '%s': %s",
+                    section_spec.section_id.value,
+                    exc,
+                )
+                raise ConnectionError(
+                    f"LLM endpoint unreachable while generating section '{section_spec.section_id.value}': {exc}"
+                ) from exc
             if attempt == max_retries:
                 logger.error(
                     "Section '%s' retry limit reached: %s",

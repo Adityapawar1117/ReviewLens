@@ -27,8 +27,9 @@ class AppSettings(BaseModel):
     llm_max_retries: int = 2
     llm_timeout_seconds: int = 120
 
-    ollama_base_url: str = "http://localhost:11434"
+    ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "llama3.1:8b"
+    ollama_num_ctx: int = 8192
 
     groq_api_key: Optional[str] = None
     groq_model: str = "llama-3.3-70b-versatile"
