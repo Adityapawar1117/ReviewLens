@@ -154,6 +154,25 @@ def generate_docx_report(
                 r_foot.font.size = Pt(8.5)
                 r_foot.font.italic = True
                 r_foot.font.color.rgb = RGBColor(0x71, 0x71, 0x7A)
+            if req_sec_id == SectionId.METHODOLOGY and (report.warnings or payload.method_notes.llm_disclosure):
+                p_warn_hdr = doc.add_paragraph()
+                p_warn_hdr.paragraph_format.space_before = Pt(8)
+                p_warn_hdr.paragraph_format.space_after = Pt(2)
+                r_wh = p_warn_hdr.add_run("Data Hygiene & Unsupported Claim Removal:")
+                r_wh.font.bold = True
+                r_wh.font.size = Pt(9.5)
+                if payload.method_notes.llm_disclosure:
+                    p_disc = doc.add_paragraph()
+                    p_disc.paragraph_format.left_indent = Inches(0.2)
+                    p_disc.paragraph_format.space_after = Pt(2)
+                    r_disc = p_disc.add_run(f"• {payload.method_notes.llm_disclosure}")
+                    r_disc.font.size = Pt(8.5)
+                for w in report.warnings:
+                    p_w = doc.add_paragraph()
+                    p_w.paragraph_format.left_indent = Inches(0.2)
+                    p_w.paragraph_format.space_after = Pt(2)
+                    r_w = p_w.add_run(f"• {w}")
+                    r_w.font.size = Pt(8.5)
             continue
 
         h = doc.add_heading(sec.title, level=1)
@@ -211,14 +230,20 @@ def generate_docx_report(
                     run_warn.font.size = Pt(8.5)
                     run_warn.font.color.rgb = RGBColor(0xD9, 0x77, 0x06)
 
-        # Append data hygiene warnings in Methodology section
-        if req_sec_id == SectionId.METHODOLOGY and report.warnings:
+        # Append data hygiene warnings and LLM disclosure in Methodology section
+        if req_sec_id == SectionId.METHODOLOGY and (report.warnings or payload.method_notes.llm_disclosure):
             p_warn_hdr = doc.add_paragraph()
             p_warn_hdr.paragraph_format.space_before = Pt(8)
             p_warn_hdr.paragraph_format.space_after = Pt(2)
             r_wh = p_warn_hdr.add_run("Data Hygiene & Unsupported Claim Removal:")
             r_wh.font.bold = True
             r_wh.font.size = Pt(9.5)
+            if payload.method_notes.llm_disclosure:
+                p_disc = doc.add_paragraph()
+                p_disc.paragraph_format.left_indent = Inches(0.2)
+                p_disc.paragraph_format.space_after = Pt(2)
+                r_disc = p_disc.add_run(f"• {payload.method_notes.llm_disclosure}")
+                r_disc.font.size = Pt(8.5)
             for w in report.warnings:
                 p_w = doc.add_paragraph()
                 p_w.paragraph_format.left_indent = Inches(0.2)

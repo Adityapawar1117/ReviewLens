@@ -26,7 +26,13 @@ def load_file(
     """
     settings = get_settings()
     effective_max_mb = max_mb if max_mb is not None else settings.max_upload_mb
-    effective_max_rows = max_rows if max_rows is not None else settings.max_rows
+    # Enforce hard sanity ceiling (10x MAX_ROWS) even when max_rows is explicitly passed (P2)
+    hard_limit = settings.max_rows * 10
+    if max_rows is not None:
+        effective_max_rows = min(max_rows, hard_limit)
+    else:
+        effective_max_rows = hard_limit
+    max_bytes = effective_max_mb * 1024 * 1024
 
     # Determine filename
     actual_filename = filename
@@ -45,14 +51,31 @@ def load_file(
             f"Unsupported file type '{ext}'. Please upload a CSV (.csv) or JSON (.json) file."
         )
 
-    # Read raw bytes
+    # Check size before reading full payload into memory (P4)
     if isinstance(path_or_buffer, (str, Path)):
         p = Path(path_or_buffer)
         if not p.is_file():
             raise ValueError(f"File not found: {p}")
+        file_size = p.stat().st_size
+        if file_size == 0:
+            raise ValueError("The uploaded file is empty.")
+        if file_size > max_bytes:
+            raise ValueError(
+                f"File size exceeds the maximum limit of {effective_max_mb} MB "
+                f"(file size: {file_size / (1024 * 1024):.1f} MB)."
+            )
         raw_bytes = p.read_bytes()
     elif hasattr(path_or_buffer, "read"):
-        content = path_or_buffer.read()
+        stream_size = getattr(path_or_buffer, "size", None)
+        if isinstance(stream_size, int):
+            if stream_size == 0:
+                raise ValueError("The uploaded file is empty.")
+            if stream_size > max_bytes:
+                raise ValueError(
+                    f"File size exceeds the maximum limit of {effective_max_mb} MB "
+                    f"(file size: {stream_size / (1024 * 1024):.1f} MB)."
+                )
+        content = path_or_buffer.read(max_bytes + 1)
         if isinstance(content, str):
             raw_bytes = content.encode("utf-8")
         else:
@@ -64,8 +87,7 @@ def load_file(
     if len(raw_bytes) == 0 or raw_bytes.strip() == b"":
         raise ValueError("The uploaded file is empty.")
 
-    # Check byte size
-    max_bytes = effective_max_mb * 1024 * 1024
+    # Check byte size (catches streams without .size attribute)
     if len(raw_bytes) > max_bytes:
         raise ValueError(
             f"File size exceeds the maximum limit of {effective_max_mb} MB "

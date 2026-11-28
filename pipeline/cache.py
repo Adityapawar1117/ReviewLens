@@ -4,9 +4,9 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Any, Callable, Optional, Union
 
 logger = logging.getLogger(__name__)
 
@@ -50,13 +50,37 @@ def compute_prompt_hash(
     return hasher.hexdigest()
 
 
+def _is_entry_expired(
+    path: Path,
+    data: Optional[dict],
+    ttl_hours: Optional[int],
+    now: datetime,
+) -> bool:
+    if ttl_hours is None or ttl_hours <= 0:
+        return False
+    entry_dt: Optional[datetime] = None
+    if isinstance(data, dict) and isinstance(data.get("cached_at"), str):
+        try:
+            entry_dt = datetime.fromisoformat(data["cached_at"])
+            if entry_dt.tzinfo is None:
+                entry_dt = entry_dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            entry_dt = None
+    if entry_dt is None:
+        entry_dt = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
+    return (now - entry_dt) > timedelta(hours=ttl_hours)
+
+
 def get_cached_llm_response(
     cache_dir: Union[str, Path],
     cache_key: str,
+    *,
+    ttl_hours: Optional[int] = None,
+    now_fn: Optional[Callable[[], datetime]] = None,
 ) -> Optional[str]:
-    """Retrieve a cached LLM response if present on disk.
+    """Retrieve a cached LLM response if present on disk and not expired.
 
-    Corrupted or unparseable entries safely return None (cache miss).
+    Corrupted, expired, or unparseable entries safely return None (cache miss).
     Uses pure JSON deserialization only (no pickle/eval).
     """
     path = Path(cache_dir) / f"{cache_key}.json"
@@ -66,6 +90,14 @@ def get_cached_llm_response(
     try:
         content = path.read_text(encoding="utf-8")
         data = json.loads(content)
+        now = now_fn() if now_fn is not None else datetime.now(timezone.utc)
+        if _is_entry_expired(path, data if isinstance(data, dict) else None, ttl_hours, now):
+            logger.debug("Cache entry %s expired (ttl_hours=%s); removing", cache_key, ttl_hours)
+            try:
+                path.unlink()
+            except OSError:
+                pass
+            return None
         if isinstance(data, dict) and "response_text" in data:
             return data["response_text"]
         elif isinstance(data, str):
@@ -75,6 +107,36 @@ def get_cached_llm_response(
     except Exception as exc:
         logger.warning("Failed to read cache entry %s: %s; treating as miss", cache_key, exc)
         return None
+
+
+def purge_expired_cache(
+    cache_dir: Union[str, Path],
+    ttl_hours: int = 24,
+    *,
+    now_fn: Optional[Callable[[], datetime]] = None,
+) -> int:
+    """Delete LLM cache files older than `ttl_hours`. Returns number of files removed."""
+    if ttl_hours <= 0:
+        return 0
+    target_dir = Path(cache_dir)
+    if not target_dir.is_dir():
+        return 0
+    now = now_fn() if now_fn is not None else datetime.now(timezone.utc)
+    removed = 0
+    for path in target_dir.glob("*.json"):
+        if path.name == "daily_token_usage.json":
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            data = None
+        if _is_entry_expired(path, data if isinstance(data, dict) else None, ttl_hours, now):
+            try:
+                path.unlink()
+                removed += 1
+            except OSError:
+                pass
+    return removed
 
 
 def set_cached_llm_response(

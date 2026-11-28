@@ -189,6 +189,7 @@ class MethodNotes(BaseModel):
     aspect_method: str = "keyword lexicon + clause-level sentiment"
     min_support: int
     ci_method: str = "Wilson 95%"
+    llm_disclosure: Optional[str] = None
 
 
 class EvidencePayload(BaseModel):

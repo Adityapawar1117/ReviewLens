@@ -87,6 +87,7 @@ def generate_outline(
     inter_call_delay_seconds: float = 0.0,
     progress_cb: Optional[Callable[[str, float], None]] = None,
     sleep_fn: Callable[[float], None] = time.sleep,
+    cache_ttl_hours: Optional[int] = None,
 ) -> ReportOutline:
     """Generate and validate a ReportOutline using Stage 1 LLM chain.
 
@@ -151,7 +152,7 @@ def generate_outline(
     )
 
     if cache_dir:
-        cached_str = get_cached_llm_response(cache_dir, cache_key)
+        cached_str = get_cached_llm_response(cache_dir, cache_key, ttl_hours=cache_ttl_hours)
         if cached_str is not None:
             try:
                 cached_outline = ReportOutline.model_validate_json(cached_str)

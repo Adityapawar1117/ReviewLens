@@ -30,6 +30,7 @@ from llm.factory import get_llm
 from llm.outline_generator import generate_outline
 from llm.report_generator import generate_full_report
 from llm.schemas import GuardrailIssue, Report, ReportOutline, VerificationSummary
+from pipeline.cache import purge_expired_cache
 from pipeline.manifest import build_run_manifest
 from preprocessing.status_tracker import process_records
 from sentiment.predict import predict_sentiment
@@ -155,12 +156,39 @@ def run_pipeline(
         logger.error("Column mapping failed: %s", exc)
         raise ValueError(f"Column mapping failed: {exc}") from exc
 
+    sampled_warning: Optional[str] = None
+    if len(df_mapped) > config.max_rows:
+        orig_rows = len(df_mapped)
+        df_mapped = df_mapped.sample(n=config.max_rows, random_state=42).reset_index(drop=True)
+        sampled_warning = (
+            f"Sampled {config.max_rows} of {orig_rows} rows (seed 42); results describe the sample."
+        )
+        logger.info(sampled_warning)
+
     df_validated, _ = validate_raw_dataframe(df_mapped)
     raw_records = dataframe_to_review_records(df_validated, business_context=business_context)
 
     # 2. Preprocessing & PII Redaction
     _notify("Preprocessing and redacting PII", 0.25)
     processed_records, prep_summary = process_records(raw_records, config=config)
+
+    # P2: Truncate review text for aspect/model input only (KPI counts/denominators unchanged)
+    truncation_warning: Optional[str] = None
+    truncated_count = 0
+    max_chars = getattr(config, "max_review_chars", 2000)
+    if max_chars and max_chars > 0:
+        for idx, rec in enumerate(processed_records):
+            if rec.processing_status == ProcessingStatus.VALID and rec.review_text and len(rec.review_text) > max_chars:
+                processed_records[idx] = rec.model_copy(
+                    update={"review_text": rec.review_text[:max_chars]}
+                )
+                truncated_count += 1
+    if truncated_count > 0:
+        truncation_warning = (
+            f"Truncated {truncated_count} review(s) to {max_chars} characters for aspect/model input; "
+            "rating and review-count KPIs use full counts."
+        )
+        logger.info(truncation_warning)
 
     accepted_rows = prep_summary.get("accepted_rows", 0)
     if accepted_rows == 0:
@@ -250,6 +278,9 @@ def run_pipeline(
         settings=config,
         max_items=150,
     )
+    extra_warnings = [w for w in (sampled_warning, truncation_warning) if w]
+    if extra_warnings:
+        payload.dataset_summary.warnings.extend(extra_warnings)
 
     # 6. Stage 1 LLM Outline Generation
     _notify("Generating report outline", 0.75)
@@ -274,6 +305,18 @@ def run_pipeline(
             getattr(target_llm, "model_name", getattr(config, f"{prov_name}_model", "unknown")),
         )
     )
+    if prov_name == "ollama":
+        payload.method_notes.llm_disclosure = f"Report generated locally using Ollama ({model_name})."
+    else:
+        payload.method_notes.llm_disclosure = (
+            f"Report generated using {prov_name} ({model_name}). Redacted review snippets are sent to "
+            f"{prov_name} to write the report. Redaction is partial: emails, URLs, handles and phone "
+            "numbers are masked; names, addresses and order numbers are not. Do not upload personal or confidential data."
+        )
+
+    effective_cache_dir = config.cache_dir if config.cache_enabled else None
+    if effective_cache_dir is not None:
+        purge_expired_cache(effective_cache_dir, ttl_hours=config.cache_ttl_hours)
 
     budget = CallBudgetTracker(
         max_calls=config.llm_max_calls_per_report,
@@ -299,10 +342,11 @@ def run_pipeline(
                 payload=payload,
                 llm=target_llm,
                 max_retries=config.llm_max_retries,
-                cache_dir=config.cache_dir,
+                cache_dir=effective_cache_dir,
                 budget=budget,
                 inter_call_delay_seconds=inter_call_delay,
                 progress_cb=progress_cb,
+                cache_ttl_hours=config.cache_ttl_hours,
             )
         except Exception as exc:
             logger.error("Report outline generation failed: %s", exc)
@@ -320,12 +364,14 @@ def run_pipeline(
                 payload=payload,
                 llm=target_llm,
                 max_retries=config.llm_max_retries,
-                cache_dir=config.cache_dir,
+                cache_dir=effective_cache_dir,
                 settings=config,
                 budget=budget,
                 inter_call_delay_seconds=inter_call_delay,
                 progress_cb=progress_cb,
             )
+            if extra_warnings:
+                report.warnings.extend(extra_warnings)
         except Exception as exc:
             logger.error("Report section writing failed: %s", exc)
             partial_rep = getattr(exc, "partial_report", None)

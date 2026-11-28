@@ -14,6 +14,7 @@ from config.settings import APP_NAME, APP_TAGLINE, AppSettings, get_settings
 from core.contracts import BusinessContext
 from ingestion.loader import load_file
 from ingestion.schema_mapper import suggest_column_mapping
+from pipeline.cache import purge_expired_cache
 from pipeline.orchestrator import PipelineResult, run_pipeline
 from reporting.preview import render_report_preview
 from reporting.priority_chart import render_priority_section
@@ -229,6 +230,28 @@ def init_session_state() -> None:
         st.session_state["run_exception"] = None
 
 
+def requires_external_consent(provider: str) -> bool:
+    """Return True when the configured LLM provider sends data to an external host."""
+    return provider.strip().lower() != "ollama"
+
+
+def external_privacy_notice(provider: str) -> str:
+    """Return the mandatory privacy notice for external hosted LLM providers."""
+    prov = provider.strip().lower()
+    return (
+        f"Redacted review snippets are sent to {prov} to write the report. "
+        "Redaction is partial: emails, URLs, handles and phone numbers are masked; "
+        "names, addresses and order numbers are not. Do not upload personal or confidential data."
+    )
+
+
+def can_generate_report(provider: str, consent_checked: bool) -> bool:
+    """Gate report generation on explicit user consent whenever provider != ollama."""
+    if not requires_external_consent(provider):
+        return True
+    return bool(consent_checked)
+
+
 def invalidate_results() -> None:
     """Clear stale results when dataset or inputs change."""
     import streamlit as st
@@ -252,6 +275,9 @@ def main() -> None:
     init_session_state()
 
     config = get_settings()
+    if config.cache_enabled and not st.session_state.get("_cache_purged"):
+        purge_expired_cache(config.cache_dir, ttl_hours=config.cache_ttl_hours)
+        st.session_state["_cache_purged"] = True
 
     # ---------------------------------------------------------------------------
     # Header & Hero Area
@@ -279,6 +305,10 @@ def main() -> None:
     # ---------------------------------------------------------------------------
     with st.sidebar:
         st.markdown("<h3 style='color: #F5F5F5;'>1. Dataset Input</h3>", unsafe_allow_html=True)
+
+        prov = config.llm_provider.strip().lower()
+        if requires_external_consent(prov):
+            st.warning(external_privacy_notice(prov), icon="🔒")
 
         uploaded_file = st.file_uploader(
             "Upload Review CSV / JSON",
@@ -376,9 +406,24 @@ def main() -> None:
                 report_type=rep_type,  # type: ignore[arg-type]
             )
 
+            # Explicit consent gate for external providers (P3; privacy notice shown above before upload)
+            consent_checked = True
+            if requires_external_consent(prov):
+                sig_key = str(st.session_state.get("dataset_signature") or "")
+                consent_checked = st.checkbox(
+                    f"I understand redacted review snippets will be sent to {prov}",
+                    value=False,
+                    key=f"consent_{prov}_{sig_key}",
+                )
+
             # Primary Action Button
             st.markdown("<div style='margin-top: 20px;'></div>", unsafe_allow_html=True)
-            run_clicked = st.button("⚡ Generate Report", type="primary", use_container_width=True)
+            run_clicked = st.button(
+                "⚡ Generate Report",
+                type="primary",
+                use_container_width=True,
+                disabled=not can_generate_report(prov, consent_checked),
+            )
         else:
             run_clicked = False
             bcontext = BusinessContext()
@@ -425,6 +470,10 @@ def main() -> None:
             if product_filter and c_pname and c_pname in active_df.columns:
                 active_df = active_df[active_df[c_pname].astype(str) == product_filter]
                 st.info(f"Filtering dataset to product '{product_filter}': {len(active_df)} rows.")
+            if len(active_df) > config.max_rows:
+                st.info(
+                    f"Sampled {config.max_rows} of {len(active_df)} rows (seed 42); results describe the sample."
+                )
 
             # Run with st.status progress indicator
             status_container = st.status("Executing review analysis pipeline...", expanded=True)

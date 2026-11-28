@@ -1,0 +1,3 @@
+# Keep maxUploadSize in sync with MAX_UPLOAD_MB in config/settings.py and .env.example
+[server]
+maxUploadSize = 5

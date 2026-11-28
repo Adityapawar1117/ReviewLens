@@ -46,9 +46,12 @@ def test_env_example_loads_and_strips_comments(monkeypatch):
     assert settings.min_aspect_share == 0.01
     assert settings.priority_negative_pct_threshold == 25.0
     assert settings.exclude_non_english is True
-    assert settings.max_upload_mb == 10
-    assert settings.max_rows == 20000
+    assert settings.max_upload_mb == 5
+    assert settings.max_rows == 3000
+    assert settings.max_review_chars == 2000
     assert settings.cache_dir == ".cache"
+    assert settings.cache_ttl_hours == 24
+    assert settings.cache_enabled is True
     assert settings.log_level == "INFO"
 
     # Verify that none of the string fields retain trailing '#' comments

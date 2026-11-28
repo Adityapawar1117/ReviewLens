@@ -55,6 +55,9 @@ def render_report_preview(
     # 1. Verification Summary Header
     render_verification_header(verification, structural_issues=structural_issues)
 
+    if payload.method_notes.llm_disclosure:
+        st.info(payload.method_notes.llm_disclosure, icon="ℹ️")
+
     if report.needs_human_review:
         st.warning(
             "⚠️ **Report Flagged for Human Review:** One or more sections had zero valid claims "

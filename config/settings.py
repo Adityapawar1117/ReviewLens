@@ -62,9 +62,12 @@ class AppSettings(BaseModel):
     exclude_non_english: bool = True
 
     # --- Limits and housekeeping ---
-    max_upload_mb: int = 10
-    max_rows: int = 20000
+    max_upload_mb: int = 5
+    max_rows: int = 3000
+    max_review_chars: int = 2000
     cache_dir: str = ".cache"
+    cache_ttl_hours: int = 24
+    cache_enabled: bool = True
     log_level: str = "INFO"
 
     @model_validator(mode="before")

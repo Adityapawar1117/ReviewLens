@@ -369,6 +369,7 @@ def generate_section(
     progress_fraction: float = 0.85,
     sleep_fn: Callable[[float], None] = time.sleep,
     max_evidence_items: int = 8,
+    cache_ttl_hours: Optional[int] = None,
 ) -> ReportSection:
     """Generate a single report section with structured claims and placeholders.
 
@@ -463,7 +464,7 @@ def generate_section(
     )
 
     if cache_dir:
-        cached_str = get_cached_llm_response(cache_dir, cache_key)
+        cached_str = get_cached_llm_response(cache_dir, cache_key, ttl_hours=cache_ttl_hours)
         if cached_str is not None:
             try:
                 cached_section = ReportSection.model_validate_json(cached_str)
@@ -823,6 +824,7 @@ def generate_full_report(
     total_secs = max(1, len(outline.sections))
 
     max_ev = getattr(settings, "llm_max_evidence_per_section", 8)
+    ttl_hours = getattr(settings, "cache_ttl_hours", None)
     for idx, sec_spec in enumerate(outline.sections):
         frac = 0.85 + 0.09 * (idx / total_secs)
         try:
@@ -838,6 +840,7 @@ def generate_full_report(
                 progress_fraction=frac,
                 sleep_fn=sleep_fn,
                 max_evidence_items=max_ev,
+                cache_ttl_hours=ttl_hours,
             )
         except Exception as exc:
             partial_rep = _build_partial_report(

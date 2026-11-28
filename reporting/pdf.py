@@ -206,6 +206,14 @@ def build_pdf_story(
                 img_flowable = Image(io.BytesIO(image_bytes), width=6.5 * inch, height=3.8 * inch)
                 story.append(img_flowable)
                 story.append(Paragraph(f"<i>* {MANDATORY_FOOTNOTE}</i>", style_caption))
+            if req_sec_id == SectionId.METHODOLOGY and (report.warnings or payload.method_notes.llm_disclosure):
+                story.append(Spacer(1, 4))
+                story.append(Paragraph("<b>Data Hygiene & Unsupported Claim Removal:</b>", style_claim_h))
+                if payload.method_notes.llm_disclosure:
+                    story.append(Paragraph(f"• {html.escape(payload.method_notes.llm_disclosure)}", style_body))
+                for w in report.warnings:
+                    story.append(Paragraph(f"• {html.escape(w)}", style_body))
+                story.append(Spacer(1, 4))
             story.append(Spacer(1, 8))
             continue
 
@@ -247,10 +255,12 @@ def build_pdf_story(
             claim_flowables.append(Spacer(1, 4))
             story.append(KeepTogether(claim_flowables))
 
-        # Append data hygiene warnings in Methodology section
-        if req_sec_id == SectionId.METHODOLOGY and report.warnings:
+        # Append data hygiene warnings and LLM disclosure in Methodology section
+        if req_sec_id == SectionId.METHODOLOGY and (report.warnings or payload.method_notes.llm_disclosure):
             story.append(Spacer(1, 4))
             story.append(Paragraph("<b>Data Hygiene & Unsupported Claim Removal:</b>", style_claim_h))
+            if payload.method_notes.llm_disclosure:
+                story.append(Paragraph(f"• {html.escape(payload.method_notes.llm_disclosure)}", style_body))
             for w in report.warnings:
                 story.append(Paragraph(f"• {html.escape(w)}", style_body))
             story.append(Spacer(1, 4))

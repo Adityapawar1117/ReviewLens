@@ -136,6 +136,14 @@ def generate_markdown_report(
                 lines.append("")
                 lines.append(f"* {MANDATORY_FOOTNOTE}")
                 lines.append("")
+            if req_sec_id == SectionId.METHODOLOGY and (report.warnings or payload.method_notes.llm_disclosure):
+                lines.append("### Data Hygiene & Unsupported Claim Removal")
+                lines.append("")
+                if payload.method_notes.llm_disclosure:
+                    lines.append(f"- {payload.method_notes.llm_disclosure}")
+                for w in report.warnings:
+                    lines.append(f"- {w}")
+                lines.append("")
             continue
 
         lines.append(f"## {sec.title}")
@@ -174,10 +182,12 @@ def generate_markdown_report(
             lines.append(f"* {MANDATORY_FOOTNOTE}")
             lines.append("")
 
-        # Append data hygiene warnings in Methodology section
-        if req_sec_id == SectionId.METHODOLOGY and report.warnings:
+        # Append data hygiene warnings and LLM disclosure in Methodology section
+        if req_sec_id == SectionId.METHODOLOGY and (report.warnings or payload.method_notes.llm_disclosure):
             lines.append("### Data Hygiene & Unsupported Claim Removal")
             lines.append("")
+            if payload.method_notes.llm_disclosure:
+                lines.append(f"- {payload.method_notes.llm_disclosure}")
             for w in report.warnings:
                 lines.append(f"- {w}")
             lines.append("")
