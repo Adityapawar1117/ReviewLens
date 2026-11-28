@@ -25,6 +25,7 @@ from core.contracts import (
 from guardrails.factuality_checker import verify_report
 from ingestion.schema_mapper import apply_column_mapping
 from ingestion.validator import validate_raw_dataframe
+from llm.errors import CallBudgetTracker
 from llm.factory import get_llm
 from llm.outline_generator import generate_outline
 from llm.report_generator import generate_full_report
@@ -255,18 +256,40 @@ def run_pipeline(
     if llm is None and config.llm_provider.lower() == "ollama":
         from llm.factory import check_llm_health
         check_llm_health(config)
-    target_llm = llm if llm is not None else get_llm(provider=config.llm_provider, temperature=0.0)
+    target_llm = (
+        llm
+        if llm is not None
+        else get_llm(
+            provider=config.llm_provider,
+            temperature=0.0,
+            timeout=config.llm_timeout_seconds,
+        )
+    )
+
+    budget = CallBudgetTracker(
+        max_calls=config.llm_max_calls_per_report,
+        tpm_limit=config.effective_tpm_limit(),
+        max_output_tokens=config.llm_max_output_tokens,
+    )
+    inter_call_delay = config.effective_inter_call_delay()
 
     try:
         outline = generate_outline(
             payload=payload,
             llm=target_llm,
-            max_retries=2,
+            max_retries=config.llm_max_retries,
             cache_dir=config.cache_dir,
+            budget=budget,
+            inter_call_delay_seconds=inter_call_delay,
+            progress_cb=progress_cb,
         )
     except Exception as exc:
         logger.error("Report outline generation failed: %s", exc)
-        raise RuntimeError(f"Report outline generation failed: {exc}") from exc
+        try:
+            setattr(exc, "failed_stage", "outline_generation")
+        except Exception:
+            pass
+        raise
 
     # 7. Stage 2 LLM Section Writing
     _notify("Writing report sections", 0.85)
@@ -275,13 +298,41 @@ def run_pipeline(
             outline=outline,
             payload=payload,
             llm=target_llm,
-            max_retries=2,
+            max_retries=config.llm_max_retries,
             cache_dir=config.cache_dir,
             settings=config,
+            budget=budget,
+            inter_call_delay_seconds=inter_call_delay,
+            progress_cb=progress_cb,
         )
     except Exception as exc:
         logger.error("Report section writing failed: %s", exc)
-        raise RuntimeError(f"Report section writing failed: {exc}") from exc
+        partial_rep = getattr(exc, "partial_report", None)
+        if partial_rep is not None:
+            try:
+                p_verif, p_struct = verify_report(partial_rep, payload)
+                p_manifest = build_run_manifest(
+                    dataset_bytes=df,
+                    row_count=len(df),
+                    column_mapping=mapping,
+                    config=config,
+                    llm_model=partial_rep.llm_model,
+                )
+                setattr(
+                    exc,
+                    "partial_result",
+                    PipelineResult(
+                        payload=payload,
+                        outline=outline,
+                        report=partial_rep,
+                        verification=p_verif,
+                        manifest=p_manifest,
+                        structural_issues=p_struct,
+                    ),
+                )
+            except Exception as partial_exc:
+                logger.warning("Failed to assemble partial result: %s", partial_exc)
+        raise
 
     # 8. Guardrail Verification
     _notify("Verifying guardrails and claims", 0.95)

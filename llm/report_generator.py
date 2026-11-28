@@ -4,13 +4,24 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 from aggregation.evidence_builder import slice_payload
-from core.contracts import EvidencePayload
-from llm.chains import create_section_chain, get_section_parser
-from llm.prompts import PROMPT_VERSION, RETRY_FEEDBACK_TEMPLATE, SECTION_PROMPT
+from core.contracts import EvidenceItem, EvidencePayload
+from llm.chains import create_section_chain
+from llm.errors import (
+    FATAL_OR_NETWORK_ERRORS,
+    CallBudgetTracker,
+    invoke_with_retry,
+)
+from llm.prompts import (
+    COMPACT_SECTION_FORMAT,
+    PROMPT_VERSION,
+    RETRY_FEEDBACK_TEMPLATE,
+    SECTION_PROMPT,
+)
 from llm.schemas import (
     Claim,
     ClaimType,
@@ -262,10 +273,59 @@ def validate_single_claim_references(
     return errors
 
 
+def cap_section_evidence(
+    evidence_items: List[EvidenceItem],
+    priority_ids: List[str],
+    max_items: int,
+) -> List[EvidenceItem]:
+    """Cap evidence items to `max_items`, prioritizing `priority_ids` and balanced polarity per aspect."""
+    if max_items <= 0 or not evidence_items:
+        return []
+    if len(evidence_items) <= max_items:
+        return list(evidence_items)
+
+    by_id = {e.evidence_id: e for e in evidence_items}
+    selected: List[EvidenceItem] = []
+    seen: set[str] = set()
+
+    for eid in priority_ids:
+        if eid in by_id and eid not in seen:
+            selected.append(by_id[eid])
+            seen.add(eid)
+            if len(selected) >= max_items:
+                return selected
+
+    # Group remaining items by (aspect_id, polarity) and round-robin for balanced coverage
+    buckets: Dict[Tuple[str, str], List[EvidenceItem]] = {}
+    for item in sorted(evidence_items, key=lambda x: x.evidence_id):
+        if item.evidence_id in seen:
+            continue
+        key = (item.aspect_id, item.polarity.value)
+        buckets.setdefault(key, []).append(item)
+
+    bucket_keys = sorted(buckets.keys())
+    while len(selected) < max_items and bucket_keys:
+        next_keys: List[Tuple[str, str]] = []
+        for k in bucket_keys:
+            if len(selected) >= max_items:
+                break
+            q = buckets[k]
+            if q:
+                item = q.pop(0)
+                selected.append(item)
+                seen.add(item.evidence_id)
+                if q:
+                    next_keys.append(k)
+        bucket_keys = next_keys
+
+    return selected
+
+
 def validate_section_references(
     section: ReportSection,
     payload: EvidencePayload,
     section_spec: Optional[OutlineSection] = None,
+    permitted_evidence_override: Optional[set[str]] = None,
 ) -> List[str]:
     """Validate that all KPI keys, placeholders, and evidence IDs cited in the section exist in the payload and are permitted for this section.
 
@@ -279,6 +339,8 @@ def validate_section_references(
         )
 
     permitted_kpis, permitted_evidence = get_permitted_keys_and_evidence(payload, section_spec)
+    if permitted_evidence_override is not None:
+        permitted_evidence = permitted_evidence_override
     sec_name = section.section_id.value
 
     for claim in section.claims:
@@ -300,6 +362,13 @@ def generate_section(
     llm: Any,
     max_retries: int = 2,
     cache_dir: Optional[Union[str, Path]] = None,
+    *,
+    budget: Optional[CallBudgetTracker] = None,
+    inter_call_delay_seconds: float = 0.0,
+    progress_cb: Optional[Callable[[str, float], None]] = None,
+    progress_fraction: float = 0.85,
+    sleep_fn: Callable[[float], None] = time.sleep,
+    max_evidence_items: int = 8,
 ) -> ReportSection:
     """Generate a single report section with structured claims and placeholders.
 
@@ -315,6 +384,13 @@ def generate_section(
         evidence_ids=section_spec.evidence_ids,
     )
 
+    capped_evidence = cap_section_evidence(
+        sliced["evidence_items"],
+        section_spec.evidence_ids,
+        max_evidence_items,
+    )
+    capped_evidence_ids = {e.evidence_id for e in capped_evidence}
+
     # Format aspects JSON without raw numbers (same contract as payload_prompt_parts)
     aspects_data: List[dict] = []
     for a in sliced["aspects"]:
@@ -329,8 +405,6 @@ def generate_section(
                 "kpi_keys": kpi_keys,
             }
         )
-
-    format_instructions = get_section_parser().get_format_instructions()
 
     allowed_kpi_keys = sorted(
         set(entry["key"] for entry in sliced["kpi_catalog"])
@@ -348,16 +422,16 @@ def generate_section(
             "aspect_id": e.aspect_id,
             "polarity": e.polarity.value if e.polarity else None,
         }
-        for e in sorted(sliced["evidence_items"], key=lambda x: x.evidence_id)
+        for e in sorted(capped_evidence, key=lambda x: x.evidence_id)
     ]
 
     inputs = {
-        "section_spec_json": json.dumps(section_spec.model_dump(), indent=2),
+        "section_spec_json": json.dumps(section_spec.model_dump(), ensure_ascii=False, separators=(",", ":")),
         "current_section_id": section_spec.section_id.value,
-        "kpi_catalog_json": json.dumps(sliced["kpi_catalog"], indent=2),
-        "allowed_kpi_keys_json": json.dumps(allowed_kpi_keys),
-        "aspects_json": json.dumps(aspects_data, indent=2),
-        "evidence_json": json.dumps([e.model_dump() for e in sliced["evidence_items"]], indent=2),
+        "kpi_catalog_json": json.dumps(sliced["kpi_catalog"], ensure_ascii=False, separators=(",", ":")),
+        "allowed_kpi_keys_json": json.dumps(allowed_kpi_keys, separators=(",", ":")),
+        "aspects_json": json.dumps(aspects_data, ensure_ascii=False, separators=(",", ":")),
+        "evidence_json": json.dumps([e.model_dump() for e in capped_evidence], ensure_ascii=False, separators=(",", ":")),
         "evidence_catalog_json": json.dumps(
             evidence_catalog_data,
             sort_keys=True,
@@ -365,7 +439,7 @@ def generate_section(
             separators=(",", ":"),
         ),
         "error_feedback": "",
-        "format_instructions": format_instructions,
+        "format_instructions": COMPACT_SECTION_FORMAT,
     }
 
     # Model and provider identification for cache key
@@ -393,7 +467,12 @@ def generate_section(
         if cached_str is not None:
             try:
                 cached_section = ReportSection.model_validate_json(cached_str)
-                ref_errors = validate_section_references(cached_section, payload, section_spec)
+                ref_errors = validate_section_references(
+                    cached_section,
+                    payload,
+                    section_spec,
+                    permitted_evidence_override=capped_evidence_ids,
+                )
                 if not ref_errors:
                     logger.info(
                         "Cache hit for section '%s' (key=%s)",
@@ -415,7 +494,8 @@ def generate_section(
 
     problems_str = ""
     sec_name = section_spec.section_id.value
-    permitted_kpis, permitted_evidence = get_permitted_keys_and_evidence(payload, section_spec)
+    permitted_kpis, _ = get_permitted_keys_and_evidence(payload, section_spec)
+    permitted_evidence = capped_evidence_ids
 
     for attempt in range(max_retries + 1):
         if attempt == 0:
@@ -432,8 +512,26 @@ def generate_section(
         chain = create_section_chain(llm)
 
         try:
-            section: ReportSection = chain.invoke(inputs)
-            ref_errors = validate_section_references(section, payload, section_spec)
+            section: ReportSection = invoke_with_retry(
+                chain,
+                inputs,
+                stage="section_generation",
+                section_id=sec_name,
+                provider=str(provider),
+                model=str(model),
+                max_retries=max_retries,
+                budget=budget,
+                inter_call_delay_seconds=inter_call_delay_seconds,
+                progress_cb=progress_cb,
+                progress_fraction=progress_fraction,
+                sleep_fn=sleep_fn,
+            )
+            ref_errors = validate_section_references(
+                section,
+                payload,
+                section_spec,
+                permitted_evidence_override=capped_evidence_ids,
+            )
             if not ref_errors:
                 if cache_dir:
                     set_cached_llm_response(
@@ -496,6 +594,8 @@ def generate_section(
                 )
 
         except Exception as exc:
+            if isinstance(exc, FATAL_OR_NETWORK_ERRORS):
+                raise
             if _is_connection_error(exc):
                 logger.error(
                     "LLM connection error generating section '%s': %s",
@@ -646,6 +746,47 @@ def generate_section(
     )
 
 
+def _build_partial_report(
+    completed_sections: List[ReportSection],
+    remaining_specs: List[OutlineSection],
+    model_name: str,
+    total_dropped: int,
+    warnings: List[str],
+    failure_reason: str,
+) -> Report:
+    """Build a partial Report preserving completed sections and flagging un-generated ones."""
+    all_sections = list(completed_sections)
+    for spec in remaining_specs:
+        sec_name = spec.section_id.value
+        placeholder = Claim(
+            claim_id=f"{sec_name}-01",
+            text=f"[NOT GENERATED] Section '{sec_name}' was not generated ({failure_reason}).",
+            claim_type=ClaimType.METHOD,
+            kpi_refs=[],
+            evidence_ids=[],
+        )
+        all_sections.append(
+            ReportSection(
+                section_id=spec.section_id,
+                title=spec.title,
+                claims=[placeholder],
+                dropped_claims_count=0,
+                warnings=[f"Section '{sec_name}' was not generated: {failure_reason}"],
+            )
+        )
+    all_warnings = list(warnings) + [
+        f"Partial report: {len(completed_sections)} of {len(completed_sections) + len(remaining_specs)} sections generated ({failure_reason})."
+    ]
+    return Report(
+        sections=all_sections,
+        prompt_version=PROMPT_VERSION,
+        llm_model=str(model_name),
+        warnings=all_warnings,
+        dropped_claims_count=total_dropped,
+        needs_human_review=True,
+    )
+
+
 def generate_full_report(
     outline: ReportOutline,
     payload: EvidencePayload,
@@ -653,29 +794,70 @@ def generate_full_report(
     max_retries: int = 2,
     cache_dir: Optional[Union[str, Path]] = None,
     settings: Optional[Any] = None,
+    *,
+    budget: Optional[CallBudgetTracker] = None,
+    inter_call_delay_seconds: Optional[float] = None,
+    progress_cb: Optional[Callable[[str, float], None]] = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
 ) -> Report:
     """Iterate through all outline sections to assemble the complete Report."""
     if settings is None:
         from config.settings import get_settings
         settings = get_settings()
 
+    if budget is None:
+        budget = CallBudgetTracker(max_calls=getattr(settings, "llm_max_calls_per_report", 40))
+
+    if inter_call_delay_seconds is not None:
+        effective_delay = max(0.0, float(inter_call_delay_seconds))
+    elif hasattr(settings, "effective_inter_call_delay"):
+        effective_delay = settings.effective_inter_call_delay()
+    else:
+        effective_delay = 0.0
+
+    model_name = getattr(llm, "model", getattr(llm, "model_name", "unknown"))
+
     sections: List[ReportSection] = []
     total_dropped = 0
     all_warnings: List[str] = []
+    total_secs = max(1, len(outline.sections))
 
-    for sec_spec in outline.sections:
-        sec = generate_section(
-            section_spec=sec_spec,
-            payload=payload,
-            llm=llm,
-            max_retries=max_retries,
-            cache_dir=cache_dir,
-        )
+    max_ev = getattr(settings, "llm_max_evidence_per_section", 8)
+    for idx, sec_spec in enumerate(outline.sections):
+        frac = 0.85 + 0.09 * (idx / total_secs)
+        try:
+            sec = generate_section(
+                section_spec=sec_spec,
+                payload=payload,
+                llm=llm,
+                max_retries=max_retries,
+                cache_dir=cache_dir,
+                budget=budget,
+                inter_call_delay_seconds=effective_delay,
+                progress_cb=progress_cb,
+                progress_fraction=frac,
+                sleep_fn=sleep_fn,
+                max_evidence_items=max_ev,
+            )
+        except Exception as exc:
+            partial_rep = _build_partial_report(
+                completed_sections=sections,
+                remaining_specs=outline.sections[idx:],
+                model_name=str(model_name),
+                total_dropped=total_dropped,
+                warnings=all_warnings,
+                failure_reason=f"{type(exc).__name__}: {exc}",
+            )
+            try:
+                setattr(exc, "partial_report", partial_rep)
+                setattr(exc, "failed_stage", "section_generation")
+                setattr(exc, "failed_section_id", sec_spec.section_id.value)
+            except Exception:
+                pass
+            raise
         sections.append(sec)
         total_dropped += sec.dropped_claims_count
         all_warnings.extend(sec.warnings)
-
-    model_name = getattr(llm, "model", getattr(llm, "model_name", "unknown"))
 
     total_valid = sum(
         len([c for c in s.claims if not c.text.startswith("[REVIEW REQUIRED]")])

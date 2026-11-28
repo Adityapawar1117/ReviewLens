@@ -79,13 +79,19 @@ def get_llm(
             ) from exc
 
         logger.info("Initializing ChatGroq: model=%s", target_model)
-        return ChatGroq(
-            model=target_model,
-            api_key=api_key,
-            temperature=temp,
-            timeout=timeout,
-            **kwargs,
-        )
+        groq_kwargs: dict[str, Any] = {
+            "model": target_model,
+            "api_key": api_key,
+            "temperature": temp,
+            "timeout": timeout,
+            "max_tokens": kwargs.pop("max_tokens", settings.llm_max_output_tokens),
+        }
+        if "gpt-oss" in target_model.lower() and settings.groq_reasoning_effort:
+            groq_kwargs["reasoning_effort"] = kwargs.pop(
+                "reasoning_effort", settings.groq_reasoning_effort
+            )
+        groq_kwargs.update(kwargs)
+        return ChatGroq(**groq_kwargs)
 
     elif prov == "gemini":
         target_model = model or settings.gemini_model
@@ -108,6 +114,7 @@ def get_llm(
             google_api_key=api_key,
             temperature=temp,
             timeout=timeout,
+            max_output_tokens=kwargs.pop("max_output_tokens", settings.llm_max_output_tokens),
             **kwargs,
         )
 

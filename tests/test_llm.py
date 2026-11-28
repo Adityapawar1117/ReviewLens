@@ -143,11 +143,13 @@ def test_factory_provider_validation_and_errors(monkeypatch):
         get_llm(provider="unsupported_provider")
 
     # Groq without API key
+    monkeypatch.setattr("config.settings._GLOBAL_SETTINGS", None)
     monkeypatch.setenv("GROQ_API_KEY", "")
     with pytest.raises(ValueError, match="Groq API key not configured"):
         get_llm(provider="groq")
 
     # Gemini without API key
+    monkeypatch.setattr("config.settings._GLOBAL_SETTINGS", None)
     monkeypatch.setenv("GOOGLE_API_KEY", "")
     with pytest.raises(ValueError, match="Google Gemini API key not configured"):
         get_llm(provider="gemini")

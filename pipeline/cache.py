@@ -22,7 +22,7 @@ def compute_prompt_hash(
     """Compute a deterministic SHA-256 hash key for caching LLM outputs.
 
     Accounts for provider, model, prompt_version, schema_version, relevant
-    payload data, and prompt text.
+    payload data, and prompt text. Assumes temperature is fixed at 0.0.
     """
     hasher = hashlib.sha256()
     hasher.update(provider.strip().lower().encode("utf-8"))

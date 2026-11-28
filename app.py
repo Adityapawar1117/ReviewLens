@@ -180,7 +180,15 @@ def handle_pipeline_error(
 
         # Sanitize message to strictly prevent exposing keys, secrets, or raw review text
         safe_msg = sanitize_error_message(exc, config)
-        user_error = f"{type(exc).__name__}: {safe_msg}"
+        stage = getattr(exc, "failed_stage", None)
+        sec_id = getattr(exc, "failed_section_id", None)
+        loc_parts = []
+        if stage:
+            loc_parts.append(f"stage={stage}")
+        if sec_id:
+            loc_parts.append(f"section={sec_id}")
+        loc_prefix = f"[{', '.join(loc_parts)}] " if loc_parts else ""
+        user_error = f"{loc_prefix}{type(exc).__name__}: {safe_msg}"
 
         # Standard logging via module-level logger
         logger.error("Pipeline run failed: %s", user_error)
@@ -443,6 +451,9 @@ def main() -> None:
                     expanded=False,
                 )
             except Exception as exc:
+                partial_res = getattr(exc, "partial_result", None)
+                if partial_res is not None:
+                    st.session_state["pipeline_result"] = partial_res
                 handle_pipeline_error(exc, config=config, status_container=status_container)
 
     # Display error banner if failed

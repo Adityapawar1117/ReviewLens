@@ -29,9 +29,13 @@ class AppSettings(BaseModel):
 
     # --- LLM ---
     llm_provider: str = "ollama"
-    llm_temperature: float = 0.0
     llm_max_retries: int = 2
     llm_timeout_seconds: int = 120
+    llm_inter_call_delay_seconds: Optional[float] = None
+    llm_max_calls_per_report: int = 40
+    llm_max_evidence_per_section: int = 8
+    llm_max_output_tokens: int = 3500
+    llm_tpm_limit: Optional[int] = None
 
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "llama3.1:8b"
@@ -39,6 +43,7 @@ class AppSettings(BaseModel):
 
     groq_api_key: Optional[str] = None
     groq_model: str = "llama-3.3-70b-versatile"
+    groq_reasoning_effort: str = "low"
 
     google_api_key: Optional[str] = None
     gemini_model: str = "gemini-2.5-flash"
@@ -72,11 +77,25 @@ class AppSettings(BaseModel):
                 if cleaned_v == "" and norm_k in (
                     "groq_api_key",
                     "google_api_key",
+                    "llm_inter_call_delay_seconds",
+                    "llm_tpm_limit",
                 ):
                     cleaned_v = None
                 cleaned[norm_k] = cleaned_v
             return cleaned
         return data
+
+    def effective_inter_call_delay(self) -> float:
+        """Return inter-call delay in seconds (0.0 for ollama, 2.0 for cloud if unset)."""
+        if self.llm_inter_call_delay_seconds is not None:
+            return max(0.0, float(self.llm_inter_call_delay_seconds))
+        return 0.0 if self.llm_provider.strip().lower() == "ollama" else 2.0
+
+    def effective_tpm_limit(self) -> Optional[int]:
+        """Return per-minute token limit (always None/disabled for ollama)."""
+        if self.llm_provider.strip().lower() == "ollama":
+            return None
+        return self.llm_tpm_limit if (self.llm_tpm_limit and self.llm_tpm_limit > 0) else None
 
 
 _GLOBAL_SETTINGS: Optional[AppSettings] = None

@@ -19,9 +19,11 @@ def test_env_example_loads_and_strips_comments():
 
     # Verify expected values from .env.example
     assert settings.llm_provider == "ollama"
-    assert settings.llm_temperature == 0.0
     assert settings.llm_max_retries == 2
     assert settings.llm_timeout_seconds == 120
+    assert settings.llm_inter_call_delay_seconds is None
+    assert settings.effective_inter_call_delay() == 0.0
+    assert settings.llm_max_calls_per_report == 40
     assert settings.ollama_base_url == "http://localhost:11434"
     assert settings.ollama_model == "llama3.1:8b"
     assert settings.groq_api_key is None
@@ -51,7 +53,6 @@ def test_settings_isolation_from_real_env(tmp_path):
     custom_env = tmp_path / "custom.env"
     custom_env.write_text(
         "LLM_PROVIDER=gemini\n"
-        "LLM_TEMPERATURE=0.5\n"
         "OLLAMA_MODEL=llama3.2:3b # custom comment\n"
         "EXCLUDE_NON_ENGLISH=false\n"
         "MAX_ROWS=500\n",
@@ -60,7 +61,7 @@ def test_settings_isolation_from_real_env(tmp_path):
 
     settings = load_settings(env_file=custom_env)
     assert settings.llm_provider == "gemini"
-    assert settings.llm_temperature == 0.5
+    assert settings.effective_inter_call_delay() == 2.0
     assert settings.ollama_model == "llama3.2:3b"
     assert settings.exclude_non_english is False
     assert settings.max_rows == 500
