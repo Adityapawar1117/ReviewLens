@@ -10,8 +10,17 @@ from config.logging_config import setup_logging
 from config.settings import AppSettings, get_settings, load_settings
 
 
-def test_env_example_loads_and_strips_comments():
-    """Verify that every key in .env.example loads with trailing comments stripped."""
+def test_env_example_loads_and_strips_comments(monkeypatch):
+    """Verify that every key in .env.example loads with trailing comments stripped (hermetic)."""
+    import os
+
+    for key in list(os.environ.keys()):
+        if key.startswith((
+            "LLM_", "OLLAMA_", "GROQ_", "GOOGLE_", "GEMINI_", "SENTIMENT_",
+            "MIN_ASPECT_", "PRIORITY_", "DROPPED_", "EXCLUDE_", "MAX_",
+        )) or key in ("CACHE_DIR", "LOG_LEVEL"):
+            monkeypatch.delenv(key, raising=False)
+
     env_example_path = Path(__file__).resolve().parents[1] / ".env.example"
     assert env_example_path.is_file(), ".env.example must exist"
 
@@ -88,3 +97,26 @@ def test_setup_logging():
     assert logger.level == logging.DEBUG
     logger = setup_logging("INFO")
     assert logger.level == logging.INFO
+
+
+def test_env_example_has_no_secrets_and_empty_api_keys():
+    """Verify .env.example contains no real secret values and all *_API_KEY lines are empty."""
+    import re
+
+    env_example_path = Path(__file__).resolve().parents[1] / ".env.example"
+    content = env_example_path.read_text(encoding="utf-8")
+
+    # No secret-like tokens anywhere in .env.example
+    assert not re.search(r"gsk_[A-Za-z0-9_-]{30,}", content)
+    assert not re.search(r"AIza[A-Za-z0-9_-]{30,}", content)
+    assert not re.search(r"hf_[A-Za-z0-9_-]{30,}", content)
+
+    for line in content.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        k, v = stripped.split("=", 1)
+        if k.strip().endswith("_API_KEY"):
+            val = v.split("#", 1)[0].strip()
+            assert val == "", f"{k.strip()} in .env.example must be empty, got {val!r}"
+

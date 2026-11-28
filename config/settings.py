@@ -34,8 +34,9 @@ class AppSettings(BaseModel):
     llm_inter_call_delay_seconds: Optional[float] = None
     llm_max_calls_per_report: int = 40
     llm_max_evidence_per_section: int = 8
-    llm_max_output_tokens: int = 3500
+    llm_max_output_tokens: int = 2000
     llm_tpm_limit: Optional[int] = None
+    llm_tpd_limit: Optional[int] = None
 
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "llama3.1:8b"
@@ -79,6 +80,7 @@ class AppSettings(BaseModel):
                     "google_api_key",
                     "llm_inter_call_delay_seconds",
                     "llm_tpm_limit",
+                    "llm_tpd_limit",
                 ):
                     cleaned_v = None
                 cleaned[norm_k] = cleaned_v
@@ -96,6 +98,12 @@ class AppSettings(BaseModel):
         if self.llm_provider.strip().lower() == "ollama":
             return None
         return self.llm_tpm_limit if (self.llm_tpm_limit and self.llm_tpm_limit > 0) else None
+
+    def effective_tpd_limit(self) -> Optional[int]:
+        """Return daily token limit (always None/disabled for ollama)."""
+        if self.llm_provider.strip().lower() == "ollama":
+            return None
+        return self.llm_tpd_limit if (self.llm_tpd_limit and self.llm_tpd_limit > 0) else None
 
 
 _GLOBAL_SETTINGS: Optional[AppSettings] = None

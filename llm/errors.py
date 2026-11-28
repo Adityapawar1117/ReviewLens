@@ -7,7 +7,9 @@ import random
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, List, Optional, Tuple
+from datetime import date, datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 logger = logging.getLogger(__name__)
 
@@ -70,14 +72,18 @@ class LLMCallBudgetExceeded(Exception):
 
 @dataclass
 class CallBudgetTracker:
-    """Tracks real LLM requests (excluding cache hits) and optional 60 s TPM window."""
+    """Tracks real LLM requests (excluding cache hits), token totals, and optional 60 s TPM window."""
 
     max_calls: int = 40
     calls_made: int = 0
     tpm_limit: Optional[int] = None
-    max_output_tokens: int = 3500
+    max_output_tokens: int = 2000
     clock_fn: Callable[[], float] = time.monotonic
     _token_window: List[Tuple[float, int]] = field(default_factory=list)
+    total_prompt_tokens: int = 0
+    total_completion_tokens: int = 0
+    total_reasoning_tokens: int = 0
+    total_tokens_used: int = 0
 
     def consume_call(self, stage: str = "", section_id: Optional[str] = None) -> int:
         """Increment call count and raise LLMCallBudgetExceeded if budget is exceeded."""
@@ -130,10 +136,94 @@ class CallBudgetTracker:
                 )
             sleep_fn(wait_s)
 
-    def record_token_usage(self, tokens: int) -> None:
-        """Record token usage at the current timestamp in the sliding 60 s window."""
-        if self.tpm_limit is not None and self.tpm_limit > 0 and tokens > 0:
-            self._token_window.append((self.clock_fn(), tokens))
+    def record_token_usage(
+        self,
+        total_tokens: int,
+        *,
+        prompt_tokens: int = 0,
+        completion_tokens: int = 0,
+        reasoning_tokens: int = 0,
+    ) -> None:
+        """Record token usage for per-report totals and the sliding 60 s TPM window."""
+        self.total_prompt_tokens += max(0, prompt_tokens)
+        self.total_completion_tokens += max(0, completion_tokens)
+        self.total_reasoning_tokens += max(0, reasoning_tokens)
+        self.total_tokens_used += max(0, total_tokens)
+        if self.tpm_limit is not None and self.tpm_limit > 0 and total_tokens > 0:
+            self._token_window.append((self.clock_fn(), total_tokens))
+
+
+class DailyTokenBudget:
+    """Persisted daily token counter under CACHE_DIR keyed by date + provider + model."""
+
+    def __init__(
+        self,
+        cache_dir: Union[str, Path],
+        *,
+        date_fn: Optional[Callable[[], date]] = None,
+    ) -> None:
+        self.path = Path(cache_dir) / "daily_token_usage.json"
+        self.date_fn = date_fn or (lambda: datetime.now(timezone.utc).date())
+
+    def _key(self, provider: str, model: str) -> str:
+        day_str = self.date_fn().isoformat()
+        return f"{day_str}|{provider.strip().lower()}|{model.strip()}"
+
+    def _load(self) -> Dict[str, int]:
+        if not self.path.is_file():
+            return {}
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return {str(k): int(v) for k, v in data.items()}
+        except Exception as exc:
+            logger.warning("Failed to read daily token budget file %s: %s", self.path, exc)
+        return {}
+
+    def _save(self, data: Dict[str, int]) -> None:
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
+            tmp.replace(self.path)
+        except Exception as exc:
+            logger.warning("Failed to save daily token budget file %s: %s", self.path, exc)
+
+    def get_used(self, provider: str, model: str) -> int:
+        """Return tokens already used today for (provider, model)."""
+        return self._load().get(self._key(provider, model), 0)
+
+    def check_before_report(
+        self,
+        provider: str,
+        model: str,
+        estimated_tokens: int,
+        tpd_limit: Optional[int],
+    ) -> None:
+        """Raise LLMCallBudgetExceeded if remaining daily budget is smaller than estimated_tokens."""
+        if tpd_limit is None or tpd_limit <= 0:
+            return
+        used = self.get_used(provider, model)
+        remaining = max(0, tpd_limit - used)
+        if estimated_tokens > remaining:
+            raise LLMCallBudgetExceeded(
+                f"Daily token limit ({tpd_limit:,}) would be exceeded for {provider}/{model}: "
+                f"{used:,} used today, {remaining:,} remaining, ~{estimated_tokens:,} estimated for this report. "
+                "Try again tomorrow or raise LLM_TPD_LIMIT.",
+                calls_made=0,
+                max_calls=0,
+                failed_stage="pre_flight",
+            )
+
+    def add_usage(self, provider: str, model: str, tokens: int) -> int:
+        """Add `tokens` to today's persisted counter and return the new total."""
+        if tokens <= 0:
+            return self.get_used(provider, model)
+        data = self._load()
+        k = self._key(provider, model)
+        data[k] = data.get(k, 0) + int(tokens)
+        self._save(data)
+        return data[k]
 
 
 def estimate_prompt_tokens(inputs: Any) -> int:
@@ -433,8 +523,48 @@ FATAL_OR_NETWORK_ERRORS = (
     LLMServerError,
     LLMTimeoutError,
     LLMCallBudgetExceeded,
+    LLMOutputError,
     ConnectionError,
 )
+
+
+def _extract_ai_message_usage(ai_msg: Any, approx_prompt_tokens: int) -> Tuple[int, int, int, int, Optional[str]]:
+    """Extract (prompt_tokens, completion_tokens, reasoning_tokens, total_tokens, finish_reason) from AIMessage."""
+    p_tok = 0
+    c_tok = 0
+    r_tok = 0
+    t_tok = 0
+    finish_reason: Optional[str] = None
+
+    usage_meta = getattr(ai_msg, "usage_metadata", None)
+    if isinstance(usage_meta, dict):
+        p_tok = int(usage_meta.get("input_tokens") or 0)
+        c_tok = int(usage_meta.get("output_tokens") or 0)
+        t_tok = int(usage_meta.get("total_tokens") or 0)
+        out_details = usage_meta.get("output_token_details")
+        if isinstance(out_details, dict):
+            r_tok = int(out_details.get("reasoning") or out_details.get("reasoning_tokens") or 0)
+
+    resp_meta = getattr(ai_msg, "response_metadata", None)
+    if isinstance(resp_meta, dict):
+        finish_reason = resp_meta.get("finish_reason") or resp_meta.get("stop_reason")
+        tu = resp_meta.get("token_usage") or resp_meta.get("usage") or {}
+        if isinstance(tu, dict):
+            if not p_tok:
+                p_tok = int(tu.get("prompt_tokens") or tu.get("input_tokens") or 0)
+            if not c_tok:
+                c_tok = int(tu.get("completion_tokens") or tu.get("output_tokens") or 0)
+            if not t_tok:
+                t_tok = int(tu.get("total_tokens") or 0)
+            cd = tu.get("completion_tokens_details")
+            if isinstance(cd, dict) and not r_tok:
+                r_tok = int(cd.get("reasoning_tokens") or 0)
+
+    if not p_tok:
+        p_tok = approx_prompt_tokens
+    if not t_tok:
+        t_tok = p_tok + c_tok
+    return p_tok, c_tok, r_tok, t_tok, str(finish_reason) if finish_reason is not None else None
 
 
 def invoke_with_retry(
@@ -481,33 +611,55 @@ def invoke_with_retry(
             )
 
         t0 = time.perf_counter()
+        finish_reason: Optional[str] = None
+        p_tok, c_tok, r_tok, t_tok = approx_tokens, 0, 0, approx_tokens
         try:
-            result = chain.invoke(inputs)
+            # If chain is RunnableSequence (prompt | llm | parser), invoke (prompt | llm) first
+            # so we can capture AIMessage token usage and finish_reason before parsing.
+            if (
+                hasattr(chain, "first")
+                and hasattr(chain, "middle")
+                and len(getattr(chain, "middle", [])) == 1
+                and hasattr(chain, "last")
+            ):
+                ai_msg = (chain.first | chain.middle[0]).invoke(inputs)
+                p_tok, c_tok, r_tok, t_tok, finish_reason = _extract_ai_message_usage(ai_msg, approx_tokens)
+                try:
+                    result = chain.last.invoke(ai_msg)
+                except Exception as parse_exc:
+                    if finish_reason and finish_reason.lower() in ("length", "max_tokens"):
+                        max_cap = budget.max_output_tokens if budget is not None else 2000
+                        loc = f"section '{section_id}'" if section_id else stage
+                        raise LLMOutputError(
+                            f"Output for {loc} was cut off at LLM_MAX_OUTPUT_TOKENS={max_cap} "
+                            f"(finish_reason={finish_reason}); increase LLM_MAX_OUTPUT_TOKENS."
+                        ) from parse_exc
+                    raise
+            else:
+                result = chain.invoke(inputs)
+                p_tok, c_tok, r_tok, t_tok, finish_reason = _extract_ai_message_usage(result, approx_tokens)
+
             duration = time.perf_counter() - t0
             if budget is not None:
-                # Extract actual total_tokens from response metadata if available, else estimate
-                actual_tokens: Optional[int] = None
-                usage_meta = getattr(result, "usage_metadata", None)
-                if isinstance(usage_meta, dict) and isinstance(usage_meta.get("total_tokens"), int):
-                    actual_tokens = usage_meta["total_tokens"]
-                else:
-                    resp_meta = getattr(result, "response_metadata", None)
-                    if isinstance(resp_meta, dict):
-                        tu = resp_meta.get("token_usage") or resp_meta.get("usage") or {}
-                        if isinstance(tu, dict) and isinstance(tu.get("total_tokens"), int):
-                            actual_tokens = tu["total_tokens"]
                 budget.record_token_usage(
-                    actual_tokens if actual_tokens is not None else (approx_tokens + budget.max_output_tokens)
+                    t_tok if t_tok > 0 else (approx_tokens + budget.max_output_tokens),
+                    prompt_tokens=p_tok,
+                    completion_tokens=c_tok,
+                    reasoning_tokens=r_tok,
                 )
             logger.info(
-                "LLM call completed: stage=%s section_id=%s provider=%s model=%s duration=%.2fs retries=%d approx_tokens=%d outcome=success",
+                "LLM call completed: stage=%s section_id=%s provider=%s model=%s duration=%.2fs retries=%d "
+                "prompt_tokens=%d completion_tokens=%d reasoning_tokens=%d total_tokens=%d outcome=success",
                 stage,
                 section_id or "-",
                 provider,
                 model,
                 duration,
                 net_attempt,
-                approx_tokens,
+                p_tok,
+                c_tok,
+                r_tok,
+                t_tok,
             )
             return result
         except Exception as exc:

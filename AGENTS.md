@@ -25,7 +25,7 @@ claim-to-evidence viewer and an aspect priority matrix, and exports PDF/DOCX/Mar
 6. **Minimum support.** Aspects below the support rule are `low_support`: no quadrant, never listed as
    top themes. Show Wilson 95% intervals for proportions.
 7. **Privacy.** PII is redacted before text can reach the LLM. Never log raw review text above DEBUG.
-   Never commit `.env`, API keys, or real datasets.
+   Never commit `.env`, API keys, or real datasets. Never write real API keys, tokens or passwords into any tracked file (including `.env.example`, tests, docs, README, logs). Real keys live only in `.env`, which is gitignored. `.env.example` holds empty placeholders.
 8. **Free stack only.** No paid APIs or paid services as dependencies. The LLM provider is chosen by
    `LLM_PROVIDER` (ollama, groq, gemini) through one factory in `llm/factory.py`.
 9. **Thin UI.** `app.py` and Streamlit code call `pipeline/orchestrator.py` only. No business logic in

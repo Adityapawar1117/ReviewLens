@@ -25,7 +25,7 @@ from core.contracts import (
 from guardrails.factuality_checker import verify_report
 from ingestion.schema_mapper import apply_column_mapping
 from ingestion.validator import validate_raw_dataframe
-from llm.errors import CallBudgetTracker
+from llm.errors import CallBudgetTracker, DailyTokenBudget
 from llm.factory import get_llm
 from llm.outline_generator import generate_outline
 from llm.report_generator import generate_full_report
@@ -266,6 +266,15 @@ def run_pipeline(
         )
     )
 
+    prov_name = config.llm_provider.strip().lower()
+    model_name = str(
+        getattr(
+            target_llm,
+            "model",
+            getattr(target_llm, "model_name", getattr(config, f"{prov_name}_model", "unknown")),
+        )
+    )
+
     budget = CallBudgetTracker(
         max_calls=config.llm_max_calls_per_report,
         tpm_limit=config.effective_tpm_limit(),
@@ -273,66 +282,92 @@ def run_pipeline(
     )
     inter_call_delay = config.effective_inter_call_delay()
 
-    try:
-        outline = generate_outline(
-            payload=payload,
-            llm=target_llm,
-            max_retries=config.llm_max_retries,
-            cache_dir=config.cache_dir,
-            budget=budget,
-            inter_call_delay_seconds=inter_call_delay,
-            progress_cb=progress_cb,
+    tpd_limit = config.effective_tpd_limit()
+    daily_budget = DailyTokenBudget(config.cache_dir) if tpd_limit is not None else None
+    if daily_budget is not None:
+        estimated_report_tokens = 15000 + 11 * min(config.llm_max_output_tokens, 1000)
+        daily_budget.check_before_report(
+            prov_name,
+            model_name,
+            estimated_report_tokens,
+            tpd_limit,
         )
-    except Exception as exc:
-        logger.error("Report outline generation failed: %s", exc)
-        try:
-            setattr(exc, "failed_stage", "outline_generation")
-        except Exception:
-            pass
-        raise
 
-    # 7. Stage 2 LLM Section Writing
-    _notify("Writing report sections", 0.85)
     try:
-        report = generate_full_report(
-            outline=outline,
-            payload=payload,
-            llm=target_llm,
-            max_retries=config.llm_max_retries,
-            cache_dir=config.cache_dir,
-            settings=config,
-            budget=budget,
-            inter_call_delay_seconds=inter_call_delay,
-            progress_cb=progress_cb,
-        )
-    except Exception as exc:
-        logger.error("Report section writing failed: %s", exc)
-        partial_rep = getattr(exc, "partial_report", None)
-        if partial_rep is not None:
+        try:
+            outline = generate_outline(
+                payload=payload,
+                llm=target_llm,
+                max_retries=config.llm_max_retries,
+                cache_dir=config.cache_dir,
+                budget=budget,
+                inter_call_delay_seconds=inter_call_delay,
+                progress_cb=progress_cb,
+            )
+        except Exception as exc:
+            logger.error("Report outline generation failed: %s", exc)
             try:
-                p_verif, p_struct = verify_report(partial_rep, payload)
-                p_manifest = build_run_manifest(
-                    dataset_bytes=df,
-                    row_count=len(df),
-                    column_mapping=mapping,
-                    config=config,
-                    llm_model=partial_rep.llm_model,
-                )
-                setattr(
-                    exc,
-                    "partial_result",
-                    PipelineResult(
-                        payload=payload,
-                        outline=outline,
-                        report=partial_rep,
-                        verification=p_verif,
-                        manifest=p_manifest,
-                        structural_issues=p_struct,
-                    ),
-                )
-            except Exception as partial_exc:
-                logger.warning("Failed to assemble partial result: %s", partial_exc)
-        raise
+                setattr(exc, "failed_stage", "outline_generation")
+            except Exception:
+                pass
+            raise
+
+        # 7. Stage 2 LLM Section Writing
+        _notify("Writing report sections", 0.85)
+        try:
+            report = generate_full_report(
+                outline=outline,
+                payload=payload,
+                llm=target_llm,
+                max_retries=config.llm_max_retries,
+                cache_dir=config.cache_dir,
+                settings=config,
+                budget=budget,
+                inter_call_delay_seconds=inter_call_delay,
+                progress_cb=progress_cb,
+            )
+        except Exception as exc:
+            logger.error("Report section writing failed: %s", exc)
+            partial_rep = getattr(exc, "partial_report", None)
+            if partial_rep is not None:
+                try:
+                    p_verif, p_struct = verify_report(partial_rep, payload)
+                    p_manifest = build_run_manifest(
+                        dataset_bytes=df,
+                        row_count=len(df),
+                        column_mapping=mapping,
+                        config=config,
+                        llm_model=partial_rep.llm_model,
+                    )
+                    setattr(
+                        exc,
+                        "partial_result",
+                        PipelineResult(
+                            payload=payload,
+                            outline=outline,
+                            report=partial_rep,
+                            verification=p_verif,
+                            manifest=p_manifest,
+                            structural_issues=p_struct,
+                        ),
+                    )
+                except Exception as partial_exc:
+                    logger.warning("Failed to assemble partial result: %s", partial_exc)
+            raise
+    finally:
+        logger.info(
+            "Report LLM token total: provider=%s model=%s calls=%d prompt_tokens=%d "
+            "completion_tokens=%d reasoning_tokens=%d total_tokens=%d",
+            prov_name,
+            model_name,
+            budget.calls_made,
+            budget.total_prompt_tokens,
+            budget.total_completion_tokens,
+            budget.total_reasoning_tokens,
+            budget.total_tokens_used,
+        )
+        if daily_budget is not None and budget.total_tokens_used > 0:
+            daily_budget.add_usage(prov_name, model_name, budget.total_tokens_used)
 
     # 8. Guardrail Verification
     _notify("Verifying guardrails and claims", 0.95)

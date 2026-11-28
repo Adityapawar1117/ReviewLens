@@ -797,4 +797,107 @@ def test_cache_key_changes_with_prompt_version():
     assert h_old != h_new
 
 
+# ---------------------------------------------------------------------------
+# Phase 1B Hardening Tests (Items 3, 4, 5)
+# ---------------------------------------------------------------------------
+def test_daily_token_budget_persists_blocks_and_resets_by_date(tmp_path):
+    """(Item 3) DailyTokenBudget persists under CACHE_DIR, blocks when remaining < estimated, resets next day."""
+    from datetime import date
+    from llm.errors import DailyTokenBudget
+
+    current_day = [date(2026, 11, 29)]
+    db = DailyTokenBudget(tmp_path, date_fn=lambda: current_day[0])
+
+    assert db.get_used("groq", "llama-3.3-70b-versatile") == 0
+    db.add_usage("groq", "llama-3.3-70b-versatile", 185_000)
+    assert db.get_used("groq", "llama-3.3-70b-versatile") == 185_000
+
+    # Reload from disk to verify persistence
+    db_reloaded = DailyTokenBudget(tmp_path, date_fn=lambda: current_day[0])
+    assert db_reloaded.get_used("groq", "llama-3.3-70b-versatile") == 185_000
+
+    # Remaining is 15,000 < estimated 20,000 -> raises before starting
+    with pytest.raises(LLMCallBudgetExceeded, match="Daily token limit"):
+        db_reloaded.check_before_report("groq", "llama-3.3-70b-versatile", 20_000, tpd_limit=200_000)
+
+    # Next day resets counter
+    current_day[0] = date(2026, 11, 30)
+    assert db_reloaded.get_used("groq", "llama-3.3-70b-versatile") == 0
+    db_reloaded.check_before_report("groq", "llama-3.3-70b-versatile", 20_000, tpd_limit=200_000)
+
+    # Disabled for ollama
+    s_ollama = AppSettings(llm_provider="ollama", llm_tpd_limit=1000)
+    assert s_ollama.effective_tpd_limit() is None
+
+
+def test_default_max_output_tokens_and_truncation_raises_output_error(sample_payload):
+    """(Item 5) Default LLM_MAX_OUTPUT_TOKENS is 2000; truncated output raises LLMOutputError without blind retry."""
+    from langchain_core.messages import AIMessage
+    from langchain_core.outputs import ChatGeneration, ChatResult
+
+    assert AppSettings().llm_max_output_tokens == 2000
+
+    sec_spec = OutlineSection(section_id=SectionId.EXECUTIVE_SUMMARY, title="Exec", purpose="Summary")
+    calls = 0
+
+    class TruncatedModel(FakeListChatModel):
+        def _generate(self, *args, **kwargs):
+            nonlocal calls
+            calls += 1
+            msg = AIMessage(
+                content='{"section_id":"executive_summary","title":"Exec","claims":[{"claim_id":"exec',
+                response_metadata={
+                    "finish_reason": "length",
+                    "token_usage": {
+                        "prompt_tokens": 500,
+                        "completion_tokens": 2000,
+                        "total_tokens": 2500,
+                        "completion_tokens_details": {"reasoning_tokens": 300},
+                    },
+                },
+            )
+            return ChatResult(generations=[ChatGeneration(message=msg)])
+
+    budget = CallBudgetTracker(max_calls=10, max_output_tokens=2000)
+    with pytest.raises(LLMOutputError, match="LLM_MAX_OUTPUT_TOKENS=2000"):
+        generate_section(sec_spec, sample_payload, TruncatedModel(responses=[]), max_retries=2, budget=budget)
+
+    # Must fail fast instead of retrying blindly
+    assert calls == 1
+
+
+def test_actual_token_usage_logged_and_tracked_in_budget(sample_payload, caplog):
+    """(Item 4) Extracts actual prompt, completion, and reasoning tokens from response metadata."""
+    import logging
+    from langchain_core.messages import AIMessage
+    from langchain_core.outputs import ChatGeneration, ChatResult
+
+    sec_spec = OutlineSection(section_id=SectionId.EXECUTIVE_SUMMARY, title="Exec", purpose="Summary")
+    valid_json = _make_valid_section_json(SectionId.EXECUTIVE_SUMMARY)
+
+    class UsageModel(FakeListChatModel):
+        def _generate(self, *args, **kwargs):
+            msg = AIMessage(
+                content=valid_json,
+                usage_metadata={
+                    "input_tokens": 420,
+                    "output_tokens": 180,
+                    "total_tokens": 600,
+                    "output_token_details": {"reasoning": 45},
+                },
+            )
+            return ChatResult(generations=[ChatGeneration(message=msg)])
+
+    budget = CallBudgetTracker(max_calls=10, max_output_tokens=2000)
+    with caplog.at_level(logging.INFO, logger="llm.errors"):
+        generate_section(sec_spec, sample_payload, UsageModel(responses=[]), max_retries=0, budget=budget)
+
+    assert budget.total_prompt_tokens == 420
+    assert budget.total_completion_tokens == 180
+    assert budget.total_reasoning_tokens == 45
+    assert budget.total_tokens_used == 600
+    assert any("prompt_tokens=420 completion_tokens=180 reasoning_tokens=45 total_tokens=600" in r.message for r in caplog.records)
+
+
+
 
