@@ -1,6 +1,8 @@
-# Customer Review Intelligence & Report Generator
+# ReviewLens — Customer Review Intelligence
 
-A production-grade, privacy-first Customer Review Report Generator. The application cleans and PII-redacts customer reviews, predicts clause-level sentiment, computes aspect-level sentiment and deterministic KPIs, builds a compact evidence payload, and executes a two-stage LangChain workflow (outline generation, then grounded section generation) with free LLMs. Deterministic guardrails independently verify every claim before presentation, rendering an interactive Streamlit UI and exporting polished **PDF**, **Word (.docx)**, and **Markdown (.md / .zip)** reports.
+> Turn customer reviews into evidence-backed business reports.
+
+A production-grade, privacy-first customer review analytics platform. The application cleans and PII-redacts customer reviews, predicts clause-level sentiment, computes aspect-level sentiment and deterministic KPIs, builds a compact evidence payload, and executes a two-stage LangChain workflow (outline generation, then grounded section generation) with free LLMs. Deterministic guardrails independently verify every claim before presentation, rendering an interactive Streamlit UI and exporting polished **PDF**, **Word (.docx)**, and **Markdown (.md / .zip)** reports.
 
 ---
 
@@ -153,7 +155,7 @@ All three export formats guarantee 100% content parity and represent the identic
 ### Available Export Downloads:
 - **PDF Document (`.pdf`):** Produced via ReportLab with two-pass dynamic page numbering (`Page X of Y`), running headers/footers, and styled callout tables.
 - **Word Document (`.docx`):** Produced via python-docx with custom heading styles, callout blocks, and structured appendix tables.
-- **Markdown Bundle (`.zip`):** Contains `customer_review_report.md` and `assets/priority_matrix.png` with relative image links that render immediately in standard Markdown viewers.
+- **Markdown Bundle (`.zip`):** Contains `ReviewLens_Report.md` and `assets/priority_matrix.png` with relative image links that render immediately in standard Markdown viewers.
 - **Direct Markdown (`.md`):** Plain-text Markdown file for immediate text inspection.
 
 ---

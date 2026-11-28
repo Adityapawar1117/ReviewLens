@@ -409,7 +409,7 @@ def test_generate_simple_markdown(ui_payload):
     summary = VerificationSummary(total_claims=1, verified=1, flagged=0, checks=[ClaimCheck(claim_id="executive_summary-01", status="verified")])
 
     md = generate_simple_markdown(report, ui_payload.kpis, summary)
-    assert "# Customer Review Analysis Report" in md
+    assert "ReviewLens" in md
     assert "## Executive Summary" in md
     # Placeholder replaced with verified display value
     assert "[[kpi:rating.average]]" not in md

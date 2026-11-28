@@ -8,6 +8,12 @@ from typing import Any, Dict, Optional, Union
 import dotenv
 from pydantic import BaseModel, model_validator
 
+# ---------------------------------------------------------------------------
+# Branding constants — single source of truth for the product name
+# ---------------------------------------------------------------------------
+APP_NAME: str = "ReviewLens"
+APP_TAGLINE: str = "Turn customer reviews into evidence-backed business reports."
+
 
 def _strip_comment(val: Any) -> Any:
     if isinstance(val, str):
@@ -46,6 +52,7 @@ class AppSettings(BaseModel):
     min_aspect_mentions: int = 5
     min_aspect_share: float = 0.01
     priority_negative_pct_threshold: float = 25.0
+    dropped_claims_review_threshold_pct: float = 30.0
     exclude_non_english: bool = True
 
     # --- Limits and housekeeping ---

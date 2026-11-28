@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 from typing import Dict, List, Optional
 
+from config.settings import APP_NAME
 from core.contracts import EvidencePayload, KPIStore
 from guardrails.placeholders import substitute_placeholders
 from llm.schemas import (
@@ -47,7 +48,7 @@ def generate_docx_report(
     # Document Title
     p_title = doc.add_paragraph()
     p_title.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    run_title = p_title.add_run("Customer Review Intelligence Report")
+    run_title = p_title.add_run(f"{APP_NAME} — Customer Review Intelligence Report")
     run_title.font.name = "Calibri"
     run_title.font.size = Pt(22)
     run_title.font.bold = True
@@ -89,6 +90,14 @@ def generate_docx_report(
     run_sum_val.font.color.rgb = (
         RGBColor(0x05, 0x96, 0x69) if verification.flagged == 0 else RGBColor(0xD9, 0x77, 0x06)
     )
+
+    if report.needs_human_review:
+        p_rev = cell.add_paragraph()
+        p_rev.paragraph_format.space_after = Pt(4)
+        run_rev = p_rev.add_run("⚠️ FLAGGED FOR HUMAN REVIEW: One or more sections had zero valid claims or dropped claim rate exceeded threshold.")
+        run_rev.font.bold = True
+        run_rev.font.size = Pt(9.5)
+        run_rev.font.color.rgb = RGBColor(0xDC, 0x26, 0x26)
 
     if structural_issues:
         p_struct = cell.add_paragraph()
@@ -171,12 +180,21 @@ def generate_docx_report(
             run_cid.font.bold = True
             run_cid.font.size = Pt(10)
 
-            run_badge = p_claim_hdr.add_run("[VERIFIED]" if is_verified else "[FLAGGED]")
+            is_placeholder = cl.claim_id.endswith("-placeholder") or cl.text.startswith("[REVIEW REQUIRED]")
+            if is_placeholder:
+                badge_text = "[REVIEW REQUIRED - ZERO VALID CLAIMS]"
+                badge_color = RGBColor(0xDC, 0x26, 0x26)
+            elif is_verified:
+                badge_text = "[VERIFIED]"
+                badge_color = RGBColor(0x05, 0x96, 0x69)
+            else:
+                badge_text = "[FLAGGED]"
+                badge_color = RGBColor(0xD9, 0x77, 0x06)
+
+            run_badge = p_claim_hdr.add_run(badge_text)
             run_badge.font.bold = True
             run_badge.font.size = Pt(9)
-            run_badge.font.color.rgb = (
-                RGBColor(0x05, 0x96, 0x69) if is_verified else RGBColor(0xD9, 0x77, 0x06)
-            )
+            run_badge.font.color.rgb = badge_color
 
             p_body = doc.add_paragraph()
             p_body.paragraph_format.space_after = Pt(6)
@@ -192,6 +210,21 @@ def generate_docx_report(
                     run_warn = p_iss.add_run(f"⚠️ Flagged Issue: {iss.code.value} - {iss.message}")
                     run_warn.font.size = Pt(8.5)
                     run_warn.font.color.rgb = RGBColor(0xD9, 0x77, 0x06)
+
+        # Append data hygiene warnings in Methodology section
+        if req_sec_id == SectionId.METHODOLOGY and report.warnings:
+            p_warn_hdr = doc.add_paragraph()
+            p_warn_hdr.paragraph_format.space_before = Pt(8)
+            p_warn_hdr.paragraph_format.space_after = Pt(2)
+            r_wh = p_warn_hdr.add_run("Data Hygiene & Unsupported Claim Removal:")
+            r_wh.font.bold = True
+            r_wh.font.size = Pt(9.5)
+            for w in report.warnings:
+                p_w = doc.add_paragraph()
+                p_w.paragraph_format.left_indent = Inches(0.2)
+                p_w.paragraph_format.space_after = Pt(2)
+                r_w = p_w.add_run(f"• {w}")
+                r_w.font.size = Pt(8.5)
 
         # Anchor priority matrix image and mandatory footnote to canonical SectionId.ASPECT_PRIORITY
         if req_sec_id == SectionId.ASPECT_PRIORITY and image_bytes:

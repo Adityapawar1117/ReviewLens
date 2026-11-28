@@ -8,6 +8,7 @@ import zipfile
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
+from config.settings import APP_NAME
 from core.contracts import EvidencePayload, KPIStore
 from guardrails.placeholders import substitute_placeholders
 from llm.schemas import (
@@ -89,7 +90,7 @@ def generate_markdown_report(
     lines: List[str] = []
 
     # Title & Metadata
-    lines.append("# Customer Review Intelligence Report")
+    lines.append(f"# {APP_NAME} — Customer Review Intelligence Report")
     lines.append("")
     lines.append(f"**Model:** `{report.llm_model}` | **Prompt Version:** `{report.prompt_version}`")
     lines.append(
@@ -97,6 +98,11 @@ def generate_markdown_report(
         f"({verification.flagged} flagged)"
     )
     lines.append("")
+
+    # Human review required banner
+    if report.needs_human_review:
+        lines.append("> ⚠️ **FLAGGED FOR HUMAN REVIEW:** One or more sections had zero valid claims or dropped claim rate exceeded threshold.")
+        lines.append("")
 
     # Structural issues banner
     if structural_issues:
@@ -140,7 +146,14 @@ def generate_markdown_report(
             substituted_text, _ = substitute_placeholders(cl.text, kpi_store)
             check = check_map.get(cl.claim_id)
             is_verified = (check.status == "verified") if check else True
-            badge = "✅ **[VERIFIED]**" if is_verified else "⚠️ **[FLAGGED]**"
+            is_placeholder = cl.claim_id.endswith("-placeholder") or cl.text.startswith("[REVIEW REQUIRED]")
+
+            if is_placeholder:
+                badge = "⚠️ **[REVIEW REQUIRED - ZERO VALID CLAIMS]**"
+            elif is_verified:
+                badge = "✅ **[VERIFIED]**"
+            else:
+                badge = "⚠️ **[FLAGGED]**"
 
             lines.append(f"### `{cl.claim_id}` {badge}")
             lines.append("")
@@ -159,6 +172,14 @@ def generate_markdown_report(
             lines.append(f"![Aspect Priority Matrix]({image_rel_path})")
             lines.append("")
             lines.append(f"* {MANDATORY_FOOTNOTE}")
+            lines.append("")
+
+        # Append data hygiene warnings in Methodology section
+        if req_sec_id == SectionId.METHODOLOGY and report.warnings:
+            lines.append("### Data Hygiene & Unsupported Claim Removal")
+            lines.append("")
+            for w in report.warnings:
+                lines.append(f"- {w}")
             lines.append("")
 
         lines.append("---")
@@ -213,7 +234,7 @@ def generate_markdown_bundle(
 
     zip_buf = io.BytesIO()
     with zipfile.ZipFile(zip_buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("customer_review_report.md", md_content.encode("utf-8"))
+        zf.writestr("ReviewLens_Report.md", md_content.encode("utf-8"))
         zf.writestr("assets/priority_matrix.png", image_bytes)
 
     return zip_buf.getvalue()

@@ -5,6 +5,7 @@ import html
 import logging
 from typing import List, Optional
 
+from config.settings import APP_NAME
 from core.contracts import EvidencePayload, KPIStore
 from guardrails.placeholders import substitute_placeholders
 from llm.schemas import GuardrailIssue, Report, VerificationSummary
@@ -20,7 +21,7 @@ def generate_simple_markdown(
 ) -> str:
     """Generate Markdown text representation of the report with substituted KPIs."""
     lines: List[str] = [
-        f"# Customer Review Analysis Report",
+        f"# {APP_NAME} — Customer Review Analysis Report",
         f"**Model:** {report.llm_model} | **Prompt Version:** {report.prompt_version}",
         f"**Verification:** {verification.verified} of {verification.total_claims} claims verified ({verification.flagged} flagged)",
         "",
@@ -53,6 +54,13 @@ def render_report_preview(
 
     # 1. Verification Summary Header
     render_verification_header(verification, structural_issues=structural_issues)
+
+    if report.needs_human_review:
+        st.warning(
+            "⚠️ **Report Flagged for Human Review:** One or more sections had zero valid claims "
+            "or the unsupported claim rate exceeded threshold.",
+            icon="⚠️",
+        )
 
     st.markdown("<div style='margin-top: 24px;'></div>", unsafe_allow_html=True)
 
@@ -146,13 +154,16 @@ def render_report_preview(
         structural_issues=structural_issues,
     )
 
+    from datetime import date
+    _date_str = date.today().strftime("%Y%m%d")
+
     col1, col2, col3, col4 = st.columns(4)
 
     with col1:
         st.download_button(
             label="Download PDF (.pdf)",
             data=pdf_data,
-            file_name="customer_review_report.pdf",
+            file_name=f"ReviewLens_Report_{_date_str}.pdf",
             mime="application/pdf",
             use_container_width=True,
         )
@@ -161,7 +172,7 @@ def render_report_preview(
         st.download_button(
             label="Download Word (.docx)",
             data=docx_data,
-            file_name="customer_review_report.docx",
+            file_name=f"ReviewLens_Report_{_date_str}.docx",
             mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             use_container_width=True,
         )
@@ -170,7 +181,7 @@ def render_report_preview(
         st.download_button(
             label="Download Bundle (.zip)",
             data=zip_data,
-            file_name="customer_review_bundle.zip",
+            file_name=f"ReviewLens_Report_{_date_str}.zip",
             mime="application/zip",
             use_container_width=True,
         )
@@ -179,7 +190,7 @@ def render_report_preview(
         st.download_button(
             label="Download Markdown (.md)",
             data=md_data,
-            file_name="customer_review_report.md",
+            file_name=f"ReviewLens_Report_{_date_str}.md",
             mime="text/markdown",
             use_container_width=True,
         )

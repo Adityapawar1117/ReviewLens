@@ -1,4 +1,4 @@
-"""Customer Review Report Generator: Streamlit UI entry point."""
+"""ReviewLens: Streamlit UI entry point."""
 from __future__ import annotations
 
 import io
@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
-from config.settings import AppSettings, get_settings
+from config.settings import APP_NAME, APP_TAGLINE, AppSettings, get_settings
 from core.contracts import BusinessContext
 from ingestion.loader import load_file
 from ingestion.schema_mapper import suggest_column_mapping
@@ -235,7 +235,7 @@ def main() -> None:
     import streamlit as st
 
     st.set_page_config(
-        page_title="ReviewReport Kit | Customer Review Intelligence",
+        page_title=f"{APP_NAME} | Customer Review Intelligence",
         page_icon="📊",
         layout="wide",
         initial_sidebar_state="expanded",
@@ -256,10 +256,10 @@ def main() -> None:
                 <span style="color: #71717A; font-size: 0.85rem;">FREE-STACK EDITION</span>
             </div>
             <h1 style="color: #F5F5F5; font-size: 2.2rem; font-weight: 800; margin: 0; letter-spacing: -0.02em;">
-                ReviewReport <span style="color: #E53935;">Kit</span>
+                Review<span style="color: #E53935;">Lens</span>
             </h1>
             <p style="color: #A1A1AA; font-size: 1.05rem; margin-top: 8px; margin-bottom: 0; max-width: 820px; line-height: 1.5;">
-                Transform raw customer reviews into evidence-backed executive reports. Powered by deterministic NLP, verified KPI substitution, and strict guardrails.
+                Turn customer reviews into evidence-backed business reports. Powered by deterministic NLP, verified KPI substitution, and strict guardrails.
             </p>
         </div>
         """,
@@ -542,10 +542,17 @@ def main() -> None:
             st.markdown("<h3 style='color: #F5F5F5; margin-bottom: 12px;'>Guardrail Audit & Data Quality</h3>", unsafe_allow_html=True)
             ds = result.payload.dataset_summary
 
-            q1, q2, q3 = st.columns(3)
+            q1, q2, q3, q4 = st.columns(4)
             q1.metric("Accepted Rows", f"{ds.accepted_rows:,}")
             q2.metric("Excluded Rows", f"{ds.excluded_rows:,}")
             q3.metric("Duplicate Rows", f"{ds.duplicate_rows:,}")
+            q4.metric("Dropped Claims", f"{result.report.dropped_claims_count}")
+
+            if result.report.warnings:
+                st.markdown("<div style='margin-top: 16px;'></div>", unsafe_allow_html=True)
+                st.markdown("<h4 style='color: #F5F5F5;'>Data Hygiene & Unsupported Claim Removal Warnings</h4>", unsafe_allow_html=True)
+                for w in result.report.warnings:
+                    st.info(w, icon="ℹ️")
 
             if ds.warnings:
                 st.markdown("<div style='margin-top: 16px;'></div>", unsafe_allow_html=True)

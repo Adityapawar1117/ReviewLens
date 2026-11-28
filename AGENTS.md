@@ -4,7 +4,7 @@ Read this file first in every session. Then read `docs/ARCHITECTURE.md` and `doc
 before changing any code.
 
 ## The project in one paragraph
-Customer Review Report Generator. A user uploads CSV/JSON reviews. The app validates, cleans and
+ReviewLens. A user uploads CSV/JSON reviews. The app validates, cleans and
 PII-redacts them, predicts sentiment with a free pretrained model, computes aspect-level sentiment and
 deterministic KPIs, builds a compact evidence payload, and runs a two-stage LangChain workflow
 (outline, then grounded sections) on a free LLM. Guardrails verify every claim. The UI shows a

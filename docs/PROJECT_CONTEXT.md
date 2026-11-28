@@ -1,4 +1,6 @@
-# Customer Review Report Generator: project context
+# ReviewLens — Project Context
+
+> Historical name: "Customer Review Report Generator" (renamed to ReviewLens in Phase 0)
 
 Version 1.1 (condensed and updated for the free-stack build). 4 October 2026.
 

@@ -277,6 +277,7 @@ def run_pipeline(
             llm=target_llm,
             max_retries=2,
             cache_dir=config.cache_dir,
+            settings=config,
         )
     except Exception as exc:
         logger.error("Report section writing failed: %s", exc)

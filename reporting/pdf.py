@@ -5,6 +5,7 @@ import html
 import io
 from typing import Any, Dict, List, Optional
 
+from config.settings import APP_NAME
 from core.contracts import EvidencePayload, KPIStore
 from guardrails.placeholders import substitute_placeholders
 from llm.schemas import (
@@ -135,7 +136,7 @@ def build_pdf_story(
     story: List[Any] = []
 
     # Title & Metadata
-    story.append(Paragraph("Customer Review Intelligence Report", style_title))
+    story.append(Paragraph(f"{APP_NAME} — Customer Review Intelligence Report", style_title))
     story.append(
         Paragraph(
             f"<b>Model:</b> {report.llm_model}   |   <b>Prompt Version:</b> {report.prompt_version}",
@@ -156,6 +157,9 @@ def build_pdf_story(
         summary_html += "<br/><font color='#DC2626'><b>Structural Issues:</b> " + "; ".join(
             f"{s.code.value}: {s.message}" for s in structural_issues
         ) + "</font>"
+
+    if report.needs_human_review:
+        summary_html += "<br/><font color='#DC2626'><b>⚠️ FLAGGED FOR HUMAN REVIEW:</b> One or more sections had zero valid claims or dropped claim rate exceeded threshold.</font>"
 
     p_summary = Paragraph(summary_html, style_body)
     t_summary = Table([[p_summary]], colWidths=[504])
@@ -211,9 +215,18 @@ def build_pdf_story(
             substituted_text, _ = substitute_placeholders(cl.text, kpi_store)
             check = check_map.get(cl.claim_id)
             is_verified = (check.status == "verified") if check else True
+            is_placeholder = cl.claim_id.endswith("-placeholder") or cl.text.startswith("[REVIEW REQUIRED]")
 
-            status_badge = "✅ [VERIFIED]" if is_verified else "⚠️ [FLAGGED]"
-            badge_color = "#059669" if is_verified else "#D97706"
+            if is_placeholder:
+                status_badge = "⚠️ [REVIEW REQUIRED - ZERO VALID CLAIMS]"
+                badge_color = "#DC2626"
+            elif is_verified:
+                status_badge = "✅ [VERIFIED]"
+                badge_color = "#059669"
+            else:
+                status_badge = "⚠️ [FLAGGED]"
+                badge_color = "#D97706"
+
             hdr_html = (
                 f"<b>[{cl.claim_id}]</b> "
                 f"<font color='{badge_color}'><b>{status_badge}</b></font> "
@@ -233,6 +246,14 @@ def build_pdf_story(
 
             claim_flowables.append(Spacer(1, 4))
             story.append(KeepTogether(claim_flowables))
+
+        # Append data hygiene warnings in Methodology section
+        if req_sec_id == SectionId.METHODOLOGY and report.warnings:
+            story.append(Spacer(1, 4))
+            story.append(Paragraph("<b>Data Hygiene & Unsupported Claim Removal:</b>", style_claim_h))
+            for w in report.warnings:
+                story.append(Paragraph(f"• {html.escape(w)}", style_body))
+            story.append(Spacer(1, 4))
 
         # Anchor priority matrix image and mandatory footnote to canonical SectionId.ASPECT_PRIORITY
         if req_sec_id == SectionId.ASPECT_PRIORITY and image_bytes:
@@ -345,7 +366,7 @@ def generate_pdf_report(
             self.setFillColor(colors.HexColor("#71717A"))
 
             # Running Top Header
-            self.drawString(54, 752, "Customer Review Intelligence Report")
+            self.drawString(54, 752, f"{APP_NAME} — Customer Review Intelligence Report")
             self.drawRightString(558, 752, f"Model: {report.llm_model}")
             self.setStrokeColor(colors.HexColor("#E5E7EB"))
             self.setLineWidth(0.6)
@@ -353,7 +374,7 @@ def generate_pdf_report(
 
             # Running Bottom Footer
             self.line(54, 46, 558, 46)
-            self.drawString(54, 32, "Antigravity Review Intelligence — Verified Business Report")
+            self.drawString(54, 32, f"{APP_NAME} — Verified Business Report")
             self.drawRightString(558, 32, f"Page {self._pageNumber} of {page_count}")
             self.restoreState()
 

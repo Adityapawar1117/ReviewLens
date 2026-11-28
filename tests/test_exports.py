@@ -147,7 +147,7 @@ def test_markdown_export_structure_and_bundle(export_fixture):
 
     # 1. Standalone Markdown text
     md_text = generate_markdown_report(report, kpi_store, payload, verification)
-    assert "# Customer Review Intelligence Report" in md_text
+    assert "ReviewLens" in md_text
     assert f"**Verification:** 10 of 10 claims verified (0 flagged)" in md_text
 
     # Verify all 10 canonical sections appear in order
@@ -186,7 +186,7 @@ def test_markdown_export_structure_and_bundle(export_fixture):
 
     with zipfile.ZipFile(io.BytesIO(bundle_bytes), "r") as zf:
         names = zf.namelist()
-        assert "customer_review_report.md" in names
+        assert "ReviewLens_Report.md" in names
         assert "assets/priority_matrix.png" in names
 
         # Verify PNG inside zip
@@ -194,7 +194,7 @@ def test_markdown_export_structure_and_bundle(export_fixture):
         assert png_data[:8] == b"\x89PNG\r\n\x1a\n"
 
         # Verify relative link in bundled markdown
-        bundled_md = zf.read("customer_review_report.md").decode("utf-8")
+        bundled_md = zf.read("ReviewLens_Report.md").decode("utf-8")
         assert "![Aspect Priority Matrix](assets/priority_matrix.png)" in bundled_md
 
 
@@ -215,7 +215,7 @@ def test_docx_export_validity_and_content(export_fixture):
     doc = docx.Document(io.BytesIO(docx_bytes))
 
     # Check Title
-    titles = [p.text for p in doc.paragraphs if "Customer Review Intelligence Report" in p.text]
+    titles = [p.text for p in doc.paragraphs if "ReviewLens" in p.text and "Customer Review Intelligence Report" in p.text]
     assert len(titles) == 1
 
     # Check headings and canonical order

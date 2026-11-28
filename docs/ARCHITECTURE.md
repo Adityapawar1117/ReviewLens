@@ -1,4 +1,6 @@
-# Customer Review Report Generator: System Architecture v2.1
+# ReviewLens — System Architecture v2.1
+
+> Historical name: "Customer Review Report Generator" (renamed to ReviewLens in Phase 0)
 
 Free-stack edition. LangChain two-stage workflow. October 2026.
 This is a target architecture, not a claim that every module exists. Build the smallest end-to-end

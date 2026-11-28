@@ -174,6 +174,59 @@ def check_low_support_aspects(
     return issues
 
 
+def check_recommendation_priority_consistency(
+    claim: Claim,
+    payload: EvidencePayload,
+    section_id: Optional[SectionId] = None,
+) -> List[GuardrailIssue]:
+    """Flag recommendation claims that describe fix_first aspects as positive."""
+    issues: List[GuardrailIssue] = []
+    is_rec = claim.claim_type == ClaimType.RECOMMENDATION or section_id == SectionId.RECOMMENDATIONS
+    if not is_rec:
+        return issues
+
+    text_lower = claim.text.lower()
+    if "positive" not in text_lower:
+        return issues
+
+    # Identify fix_first aspects from payload
+    from core.contracts import Quadrant
+    fix_first_aspect_ids = {a.aspect_id for a in payload.aspects if a.quadrant == Quadrant.FIX_FIRST}
+
+    # Find aspects cited by this claim (via kpi_refs, evidence_ids, or aspect label mention)
+    cited_aspects: Set[str] = set()
+    for k in claim.kpi_refs:
+        if k.startswith("aspect."):
+            parts = k.split(".")
+            if len(parts) >= 2:
+                cited_aspects.add(parts[1])
+
+    ev_map = {e.evidence_id: e.aspect_id for e in payload.evidence_items}
+    for eid in claim.evidence_ids:
+        asp = ev_map.get(eid)
+        if asp:
+            cited_aspects.add(asp)
+
+    for a in payload.aspects:
+        pattern = re.compile(rf"\b{re.escape(a.label)}\b", re.IGNORECASE)
+        if pattern.search(claim.text):
+            cited_aspects.add(a.aspect_id)
+
+    contradictory = cited_aspects & fix_first_aspect_ids
+    for asp_id in sorted(contradictory):
+        asp_label = next(a.label for a in payload.aspects if a.aspect_id == asp_id)
+        issues.append(
+            GuardrailIssue(
+                code=IssueCode.CONTRADICTORY_RECOMMENDATION,
+                message=(
+                    f"Recommendation claim '{claim.claim_id}' cites fix_first aspect '{asp_label}' "
+                    "but describes it as 'positive', contradicting priority analysis."
+                ),
+            )
+        )
+    return issues
+
+
 def verify_claim(
     claim: Claim,
     payload: EvidencePayload,
@@ -212,6 +265,18 @@ def verify_claim(
 
     # 7. Low support aspects
     issues.extend(check_low_support_aspects(claim, payload, section_id=section_id))
+
+    # 8. Recommendation priority consistency
+    issues.extend(check_recommendation_priority_consistency(claim, payload, section_id=section_id))
+
+    # 9. Review required placeholder check
+    if claim.text.startswith("[REVIEW REQUIRED]") or claim.claim_id.endswith("-placeholder"):
+        issues.append(
+            GuardrailIssue(
+                code=IssueCode.REVIEW_REQUIRED,
+                message="Section had zero valid claims and was flagged for human review.",
+            )
+        )
 
     status = "flagged" if issues else "verified"
     return ClaimCheck(claim_id=claim.claim_id, status=status, issues=issues)

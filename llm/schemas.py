@@ -81,6 +81,8 @@ class ReportSection(BaseModel):
     section_id: SectionId
     title: str
     claims: List[Claim] = Field(min_length=1, max_length=8)
+    dropped_claims_count: int = 0
+    warnings: List[str] = Field(default_factory=list)
 
     @field_validator("claims")
     @classmethod
@@ -95,6 +97,9 @@ class Report(BaseModel):
     sections: List[ReportSection]
     prompt_version: str
     llm_model: str
+    warnings: List[str] = Field(default_factory=list)
+    dropped_claims_count: int = 0
+    needs_human_review: bool = False
 
 
 # --------------------------------------------------------------------------- guardrail results
@@ -106,6 +111,8 @@ class IssueCode(str, Enum):
     LOW_SUPPORT_ASPECT = "low_support_aspect"
     CAUSAL_LANGUAGE = "causal_language"
     SECTION_MISSING = "section_missing"
+    CONTRADICTORY_RECOMMENDATION = "contradictory_recommendation"
+    REVIEW_REQUIRED = "review_required"
 
 
 class GuardrailIssue(BaseModel):

@@ -27,6 +27,7 @@ from llm.schemas import (
     REQUIRED_SECTIONS,
     Claim,
     ClaimType,
+    IssueCode,
     OutlineSection,
     Report,
     ReportOutline,
@@ -959,8 +960,8 @@ def test_retry_feedback_contains_validator_error_and_permitted_keys(sample_paylo
     assert "sentiment.pct.positive" in feedback
 
 
-def test_persistent_failure_exhausts_retries_and_raises_clear_error(sample_payload):
-    """(b) Persistent reference failure exhausts max_retries and raises clear error."""
+def test_schema_level_failure_still_raises_after_retries_exhausted(sample_payload):
+    """(Task 5d) Schema-level failure (malformed JSON, missing section_id) still raises after retries exhausted (no degradation)."""
     sound_ev = next(e.evidence_id for e in sample_payload.evidence_items if e.aspect_id == "sound")
     sec_spec = OutlineSection(
         section_id=SectionId.POSITIVE_THEMES,
@@ -969,22 +970,10 @@ def test_persistent_failure_exhausts_retries_and_raises_clear_error(sample_paylo
         aspect_ids=["sound"],
         evidence_ids=[sound_ev],
     )
-    invalid_resp = json.dumps({
-        "section_id": "positive_themes",
-        "title": "Positive Themes",
-        "claims": [
-            {
-                "claim_id": "positive_themes-01",
-                "text": "Customers praise the audio output.",
-                "claim_type": "observation",
-                "kpi_refs": ["fake.key.always"],
-                "evidence_ids": [sound_ev],
-            }
-        ]
-    })
+    invalid_resp = "This is completely invalid and not JSON."
 
     llm = FakeListChatModel(responses=[invalid_resp, invalid_resp, invalid_resp])
-    with pytest.raises(ValueError, match="retry limit reached after 3 attempts"):
+    with pytest.raises((ValueError, RuntimeError), match="retry limit reached after 3 attempts"):
         generate_section(sec_spec, sample_payload, llm, max_retries=2)
 
 
@@ -1141,4 +1130,291 @@ def test_ollama_num_ctx_passed_to_chatollama(monkeypatch):
     assert mock_chat_ollama.called
     kwargs = mock_chat_ollama.call_args.kwargs
     assert kwargs.get("num_ctx") == 4096
+
+
+# ---------------------------------------------------------------------------
+# 8. Graceful Degradation and Priority Consistency Tests (Tasks 5a-d & Cond 8)
+# ---------------------------------------------------------------------------
+def test_graceful_degradation_drops_invalid_claim_keeps_valid(sample_payload):
+    """(Task 5a) When retries are exhausted for claim support errors, drop invalid claim, keep valid, record warning."""
+    sound_ev = next(e.evidence_id for e in sample_payload.evidence_items if e.aspect_id == "sound")
+    sec_spec = OutlineSection(
+        section_id=SectionId.RECOMMENDATIONS,
+        title="Recommendations",
+        purpose="Actionable recommendations",
+        aspect_ids=["sound"],
+        evidence_ids=[sound_ev],
+    )
+
+    # 1 valid claim, 1 invalid claim (non-method claim with no support)
+    raw_completion = json.dumps({
+        "section_id": "recommendations",
+        "title": "Recommendations",
+        "claims": [
+            {
+                "claim_id": "recommendations-01",
+                "text": "Consider maintaining the sound quality based on [[kpi:aspect.sound.avg_rating_with]].",
+                "claim_type": "recommendation",
+                "kpi_refs": ["aspect.sound.avg_rating_with"],
+                "evidence_ids": [sound_ev],
+            },
+            {
+                "claim_id": "recommendations-02",
+                "text": "Consider redesigning packaging completely without any evidence.",
+                "claim_type": "recommendation",
+                "kpi_refs": [],
+                "evidence_ids": [],
+            },
+        ]
+    })
+
+    llm = FakeListChatModel(responses=[raw_completion, raw_completion])
+    sec = generate_section(sec_spec, sample_payload, llm, max_retries=1)
+
+    assert len(sec.claims) == 1
+    assert sec.claims[0].claim_id == "recommendations-01"
+    assert sec.dropped_claims_count == 1
+    assert any("1 unsupported claim(s) removed from 'recommendations'" in w for w in sec.warnings)
+
+
+def test_zero_valid_claims_flags_section_and_continues(sample_payload):
+    """(Task 5b) When all claims in a section are unsupported, section is flagged for review without crashing."""
+    sec_spec = OutlineSection(
+        section_id=SectionId.RECOMMENDATIONS,
+        title="Recommendations",
+        purpose="Actionable recommendations",
+        kpi_refs=["rating.average"],
+    )
+
+    # All claims unsupported
+    raw_completion = json.dumps({
+        "section_id": "recommendations",
+        "title": "Recommendations",
+        "claims": [
+            {
+                "claim_id": "recommendations-01",
+                "text": "Consider adding new colors.",
+                "claim_type": "recommendation",
+                "kpi_refs": [],
+                "evidence_ids": [],
+            },
+            {
+                "claim_id": "recommendations-02",
+                "text": "Consider lowering retail prices.",
+                "claim_type": "recommendation",
+                "kpi_refs": [],
+                "evidence_ids": [],
+            },
+        ]
+    })
+
+    llm = FakeListChatModel(responses=[raw_completion, raw_completion])
+    sec = generate_section(sec_spec, sample_payload, llm, max_retries=1)
+
+    assert len(sec.claims) == 1
+    assert sec.claims[0].claim_id == "recommendations-01"
+    assert "[REVIEW REQUIRED]" in sec.claims[0].text
+    assert sec.dropped_claims_count == 2
+    assert any("zero valid claims" in w for w in sec.warnings)
+
+    # When verified, placeholder claim must be flagged, not verified
+    from guardrails.factuality_checker import verify_report
+    rep = Report(
+        sections=[sec],
+        prompt_version=PROMPT_VERSION,
+        llm_model="fake",
+    )
+    summary, _ = verify_report(rep, sample_payload)
+    assert summary.verified == 0
+    assert summary.flagged == 1
+    assert summary.checks[0].status == "flagged"
+
+
+def test_dropped_claim_never_appears_in_exports(sample_payload):
+    """(Task 5c) Dropped claim text never appears in exports; only counts and section names appear in methodology."""
+    import sys
+    from reporting.markdown import generate_markdown_report
+    from reporting.docx import generate_docx_report
+    from reporting.pdf import generate_pdf_report
+    from guardrails.factuality_checker import verify_report
+
+    sec_spec = OutlineSection(
+        section_id=SectionId.RECOMMENDATIONS,
+        title="Recommendations",
+        purpose="Actionable recommendations",
+        kpi_refs=["rating.average"],
+    )
+    secret_dropped_text = "SECRET_UNSUPPORTED_TEXT_THAT_MUST_NEVER_APPEAR"
+    raw_completion = json.dumps({
+        "section_id": "recommendations",
+        "title": "Recommendations",
+        "claims": [
+            {
+                "claim_id": "recommendations-01",
+                "text": "Consider keeping sound profile based on [[kpi:rating.average]].",
+                "claim_type": "recommendation",
+                "kpi_refs": ["rating.average"],
+                "evidence_ids": [],
+            },
+            {
+                "claim_id": "recommendations-02",
+                "text": secret_dropped_text,
+                "claim_type": "recommendation",
+                "kpi_refs": [],
+                "evidence_ids": [],
+            },
+        ]
+    })
+
+    llm = FakeListChatModel(responses=[raw_completion])
+    sec = generate_section(sec_spec, sample_payload, llm, max_retries=0)
+
+    # Construct report containing this degraded section and methodology
+    method_sec = ReportSection(
+        section_id=SectionId.METHODOLOGY,
+        title="Methodology and Limitations",
+        claims=[
+            Claim(
+                claim_id="methodology_and_limitations-01",
+                text="Method statement.",
+                claim_type=ClaimType.METHOD,
+                kpi_refs=[],
+                evidence_ids=[],
+            )
+        ]
+    )
+    rep = Report(
+        sections=[sec, method_sec],
+        prompt_version=PROMPT_VERSION,
+        llm_model="fake",
+        warnings=list(sec.warnings),
+        dropped_claims_count=sec.dropped_claims_count,
+    )
+    summary, _ = verify_report(rep, sample_payload)
+
+    # 1. Markdown export
+    md_text = generate_markdown_report(rep, sample_payload.kpis, sample_payload, summary)
+    assert secret_dropped_text not in md_text
+    assert "1 unsupported claim(s) removed from 'recommendations'" in md_text
+
+    # 2. DOCX export
+    docx_bytes = generate_docx_report(rep, sample_payload.kpis, sample_payload, summary)
+    assert secret_dropped_text.encode() not in docx_bytes
+
+    # 3. PDF export
+    pdf_bytes = generate_pdf_report(rep, sample_payload.kpis, sample_payload, summary)
+    assert secret_dropped_text.encode() not in pdf_bytes
+
+    # Unload heavy export libraries after export test execution so scaffold imports remain isolated
+    for pkg in ["reportlab", "docx", "matplotlib"]:
+        for k in list(sys.modules.keys()):
+            if k == pkg or k.startswith(pkg + "."):
+                sys.modules.pop(k, None)
+
+
+def test_retry_prompt_contains_specific_error_and_allowed_evidence_ids(sample_payload, monkeypatch):
+    """(Task 5d) Retry feedback contains specific claim error and allowed evidence IDs without echoing completion dump."""
+    sound_ev = next(e.evidence_id for e in sample_payload.evidence_items if e.aspect_id == "sound")
+    sec_spec = OutlineSection(
+        section_id=SectionId.RECOMMENDATIONS,
+        title="Recommendations",
+        purpose="Actionable recommendations",
+        aspect_ids=["sound"],
+        evidence_ids=[sound_ev],
+    )
+
+    invalid_completion = json.dumps({
+        "section_id": "recommendations",
+        "title": "Recommendations",
+        "claims": [
+            {
+                "claim_id": "recommendations-01",
+                "text": "Consider improving battery life.",
+                "claim_type": "recommendation",
+                "kpi_refs": [],
+                "evidence_ids": [],
+            }
+        ]
+    })
+    valid_completion = json.dumps({
+        "section_id": "recommendations",
+        "title": "Recommendations",
+        "claims": [
+            {
+                "claim_id": "recommendations-01",
+                "text": "Consider improving battery life.",
+                "claim_type": "recommendation",
+                "kpi_refs": ["aspect.sound.avg_rating_with"],
+                "evidence_ids": [sound_ev],
+            }
+        ]
+    })
+
+    captured_feedback = ""
+    from llm import report_generator
+    orig_create_chain = report_generator.create_section_chain
+
+    class TrackingChain:
+        def __init__(self, inner):
+            self.inner = inner
+
+        def invoke(self, inputs):
+            nonlocal captured_feedback
+            if inputs.get("error_feedback"):
+                captured_feedback = inputs["error_feedback"]
+            return self.inner.invoke(inputs)
+
+    def mock_create_chain(llm):
+        return TrackingChain(orig_create_chain(llm))
+
+    monkeypatch.setattr(report_generator, "create_section_chain", mock_create_chain)
+
+    llm = FakeListChatModel(responses=[invalid_completion, valid_completion])
+    sec = generate_section(sec_spec, sample_payload, llm, max_retries=1)
+
+    assert sec.section_id == SectionId.RECOMMENDATIONS
+    assert "recommendations-01" in captured_feedback
+    assert "lacks supporting kpi_refs or evidence_ids" in captured_feedback
+    assert sound_ev in captured_feedback
+    # Must NOT echo raw completion JSON or LangChain doc URLs
+    assert "https://docs.langchain.com" not in captured_feedback
+    assert "Failed to parse ReportSection from completion" not in captured_feedback
+
+
+def test_recommendation_priority_consistency_flagged(sample_payload):
+    """(Condition 8) A recommendation describing a fix_first aspect as 'positive' is flagged for review."""
+    from guardrails.factuality_checker import verify_claim
+    from core.contracts import Quadrant
+
+    # Ensure we have an aspect in FIX_FIRST
+    fix_first_aspect = next((a for a in sample_payload.aspects if a.quadrant == Quadrant.FIX_FIRST), None)
+    if not fix_first_aspect:
+        # Update first aspect to fix_first for test
+        fix_first_aspect = sample_payload.aspects[0].model_copy(update={"quadrant": Quadrant.FIX_FIRST})
+        sample_payload.aspects[0] = fix_first_aspect
+
+    asp_id = fix_first_aspect.aspect_id
+
+    # 1. Contradictory recommendation: mentions fix_first aspect and says "positive"
+    claim_contradictory = Claim(
+        claim_id="recommendations-01",
+        text=f"The positive reception of {fix_first_aspect.label} indicates we should continue current strategy.",
+        claim_type=ClaimType.RECOMMENDATION,
+        kpi_refs=[f"aspect.{asp_id}.mentions"],
+        evidence_ids=[],
+    )
+    chk_bad = verify_claim(claim_contradictory, sample_payload, section_id=SectionId.RECOMMENDATIONS)
+    assert chk_bad.status == "flagged"
+    assert any(iss.code == IssueCode.CONTRADICTORY_RECOMMENDATION for iss in chk_bad.issues)
+
+    # 2. Consistent recommendation: mentions fix_first aspect to fix or investigate
+    claim_consistent = Claim(
+        claim_id="recommendations-02",
+        text=f"Investigate high negative sentiment on {fix_first_aspect.label} and consider quality improvements.",
+        claim_type=ClaimType.RECOMMENDATION,
+        kpi_refs=[f"aspect.{asp_id}.mentions"],
+        evidence_ids=[],
+    )
+    chk_good = verify_claim(claim_consistent, sample_payload, section_id=SectionId.RECOMMENDATIONS)
+    assert not any(iss.code == IssueCode.CONTRADICTORY_RECOMMENDATION for iss in chk_good.issues)
 
