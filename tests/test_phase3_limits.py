@@ -180,7 +180,7 @@ def test_consent_gate_for_cloud_vs_ollama(tmp_path):
     for prov in ("groq", "gemini"):
         assert requires_external_consent(prov) is True
         assert can_generate_report(prov, False) is False
-        assert can_generate_report(prov, True) is True
+        assert can_generate_report(prov, True, visitor_api_key="gsk_test_123") is True
         notice = external_privacy_notice(prov)
         assert prov in notice
         assert "names, addresses and order numbers are not" in notice

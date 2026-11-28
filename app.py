@@ -14,6 +14,7 @@ from config.settings import APP_NAME, APP_TAGLINE, AppSettings, get_settings
 from core.contracts import BusinessContext
 from ingestion.loader import load_file
 from ingestion.schema_mapper import suggest_column_mapping
+from llm.factory import get_llm
 from pipeline.cache import purge_expired_cache
 from pipeline.orchestrator import PipelineResult, run_pipeline
 from reporting.preview import render_report_preview
@@ -120,17 +121,25 @@ CUSTOM_CSS = """
 """
 
 
-def sanitize_error_message(exc: BaseException, settings: Optional[AppSettings] = None) -> str:
+def sanitize_error_message(
+    exc: BaseException,
+    settings: Optional[AppSettings] = None,
+    extra_secrets: Optional[List[Optional[str]]] = None,
+) -> str:
     """Sanitize error messages to prevent exposing API keys, secrets, or raw review text."""
     msg = str(exc)
     if not msg:
         msg = exc.__class__.__name__
 
-    # 1. Redact configured API keys if present
+    # 1. Redact configured API keys and session BYOK keys if present
+    secrets_to_redact: List[Optional[str]] = []
     if settings is not None:
-        for secret in [settings.groq_api_key, settings.google_api_key]:
-            if secret and len(secret) > 4:
-                msg = msg.replace(secret, "[REDACTED_API_KEY]")
+        secrets_to_redact.extend([settings.groq_api_key, settings.google_api_key])
+    if extra_secrets:
+        secrets_to_redact.extend(extra_secrets)
+    for secret in secrets_to_redact:
+        if secret and len(secret) > 4:
+            msg = msg.replace(secret, "[REDACTED_API_KEY]")
 
     # Check environment variables for potential API keys/secrets
     for env_k, env_v in os.environ.items():
@@ -180,7 +189,11 @@ def handle_pipeline_error(
         st.session_state["run_exception"] = exc
 
         # Sanitize message to strictly prevent exposing keys, secrets, or raw review text
-        safe_msg = sanitize_error_message(exc, config)
+        safe_msg = sanitize_error_message(
+            exc,
+            config,
+            extra_secrets=[st.session_state.get("visitor_api_key")],
+        )
         stage = getattr(exc, "failed_stage", None)
         sec_id = getattr(exc, "failed_section_id", None)
         loc_parts = []
@@ -228,10 +241,30 @@ def init_session_state() -> None:
         st.session_state["run_error"] = None
     if "run_exception" not in st.session_state:
         st.session_state["run_exception"] = None
+    if "visitor_api_key" not in st.session_state:
+        st.session_state["visitor_api_key"] = ""
+    if "is_demo_mode" not in st.session_state:
+        st.session_state["is_demo_mode"] = False
+
+
+SAMPLE_REPORT_PATH = Path(__file__).resolve().parent / "data" / "sample_report_artifact.json"
+
+
+def load_sample_demo_result(artifact_path: Optional[Path] = None) -> PipelineResult:
+    """Load the pre-generated sample demonstration report without invoking any LLM."""
+    path = artifact_path or SAMPLE_REPORT_PATH
+    if not path.is_file():
+        raise FileNotFoundError(f"Pre-generated sample report not found at: {path}")
+    return PipelineResult.model_validate_json(path.read_text(encoding="utf-8"))
 
 
 def requires_external_consent(provider: str) -> bool:
     """Return True when the configured LLM provider sends data to an external host."""
+    return provider.strip().lower() != "ollama"
+
+
+def requires_byok(provider: str) -> bool:
+    """Return True when live generation requires a visitor-supplied API key (BYOK)."""
     return provider.strip().lower() != "ollama"
 
 
@@ -245,11 +278,39 @@ def external_privacy_notice(provider: str) -> str:
     )
 
 
-def can_generate_report(provider: str, consent_checked: bool) -> bool:
-    """Gate report generation on explicit user consent whenever provider != ollama."""
+def can_generate_report(
+    provider: str,
+    consent_checked: bool,
+    visitor_api_key: str = "",
+) -> bool:
+    """Gate live report generation on consent and visitor BYOK when provider != ollama."""
     if not requires_external_consent(provider):
         return True
-    return bool(consent_checked)
+    if not consent_checked:
+        return False
+    if requires_byok(provider):
+        return bool(visitor_api_key and visitor_api_key.strip())
+    return True
+
+
+def build_visitor_llm(
+    provider: str,
+    visitor_api_key: str,
+    config: AppSettings,
+) -> Any:
+    """Construct an isolated LLM client for this visitor's session key (no global mutation/fallback)."""
+    clean_key = (visitor_api_key or "").strip()
+    if not clean_key:
+        raise ValueError(
+            f"A visitor-supplied API key is required for provider '{provider}'. "
+            "Owner API keys are never used as a fallback."
+        )
+    return get_llm(
+        provider=provider,
+        api_key=clean_key,
+        temperature=0.0,
+        timeout=config.llm_timeout_seconds,
+    )
 
 
 def invalidate_results() -> None:
@@ -259,6 +320,7 @@ def invalidate_results() -> None:
     st.session_state["pipeline_result"] = None
     st.session_state["run_error"] = None
     st.session_state["run_exception"] = None
+    st.session_state["is_demo_mode"] = False
 
 
 def main() -> None:
@@ -310,13 +372,24 @@ def main() -> None:
         if requires_external_consent(prov):
             st.warning(external_privacy_notice(prov), icon="🔒")
 
+        if requires_byok(prov):
+            st.text_input(
+                f"Your {prov.title()} API Key (BYOK — session only)",
+                type="password",
+                key="visitor_api_key",
+                help="Stored only in your browser session. Never saved to disk, logs, or shared.",
+            )
+            if st.session_state.get("visitor_api_key"):
+                if st.button("Clear Key", use_container_width=True):
+                    st.session_state["visitor_api_key"] = ""
+
         uploaded_file = st.file_uploader(
             "Upload Review CSV / JSON",
             type=["csv", "json"],
             help="Upload raw reviews containing at least review text and a numeric rating (1-5).",
         )
 
-        sample_btn = st.button("Load Sample Dataset (325 rows)", use_container_width=True)
+        sample_btn = st.button("Load Sample Demo Report (325 rows)", use_container_width=True)
 
         if sample_btn:
             sample_path = Path(__file__).resolve().parent / "data" / "sample_reviews.csv"
@@ -324,7 +397,12 @@ def main() -> None:
                 st.session_state["df_raw"] = pd.read_csv(sample_path)
                 st.session_state["dataset_signature"] = f"sample_{sample_path.stat().st_size}"
                 invalidate_results()
-                st.success("Loaded sample_reviews.csv")
+                try:
+                    st.session_state["pipeline_result"] = load_sample_demo_result()
+                    st.session_state["is_demo_mode"] = True
+                    st.success("Loaded pre-generated sample demonstration report (0 live API calls).")
+                except Exception as exc:
+                    st.error(f"Failed to load pre-generated sample report: {exc}")
             else:
                 st.error("data/sample_reviews.csv not found.")
 
@@ -418,11 +496,12 @@ def main() -> None:
 
             # Primary Action Button
             st.markdown("<div style='margin-top: 20px;'></div>", unsafe_allow_html=True)
+            visitor_key = str(st.session_state.get("visitor_api_key") or "")
             run_clicked = st.button(
                 "⚡ Generate Report",
                 type="primary",
                 use_container_width=True,
-                disabled=not can_generate_report(prov, consent_checked),
+                disabled=not can_generate_report(prov, consent_checked, visitor_key),
             )
         else:
             run_clicked = False
@@ -484,12 +563,18 @@ def main() -> None:
                 prog_bar.progress(frac)
 
             try:
+                visitor_llm = (
+                    build_visitor_llm(prov, st.session_state.get("visitor_api_key", ""), config)
+                    if requires_byok(prov)
+                    else None
+                )
                 result = run_pipeline(
                     df=active_df,
                     mapping=mapping,
                     config=config,
                     business_context=bcontext,
                     progress_cb=_pipeline_progress,
+                    llm=visitor_llm,
                 )
                 st.session_state["pipeline_result"] = result
                 st.session_state["run_error"] = None

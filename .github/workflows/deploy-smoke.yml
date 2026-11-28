@@ -1,0 +1,43 @@
+
+name: Streamlit Cloud Dependency Smoke Test
+
+on:
+  push:
+    branches: [phase-4-streamlit-cloud, main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  linux-py311-smoke:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install application and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Check dependency consistency
+        run: pip check
+
+      - name: Verify CPU-only PyTorch and core imports
+        run: |
+          python -c "
+          import torch, transformers, safetensors, streamlit, langchain_groq, docx, reportlab, plotly
+          print('torch:', torch.__version__)
+          print('CUDA available:', torch.cuda.is_available())
+          print('CUDA version:', torch.version.cuda)
+          assert '+cpu' in torch.__version__
+          assert torch.cuda.is_available() is False
+          assert torch.version.cuda is None
+          "
+
+      - name: Run unit test suite
+        run: pytest -q

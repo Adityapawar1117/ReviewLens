@@ -120,15 +120,11 @@ def _predict_vader(texts: List[str]) -> List[Tuple[Sentiment, float]]:
 
 _hf_pipe = None  # cached pipeline object
 _hf_model_name: str = ""  # name of the currently loaded model
+_st_cached_loader = None
 
 
-def _load_transformers_pipeline(model_name: str):
-    """Return a cached HF text-classification pipeline, loading once."""
-    global _hf_pipe, _hf_model_name
-
-    if _hf_pipe is not None and _hf_model_name == model_name:
-        return _hf_pipe
-
+def _build_transformers_pipeline(model_name: str):
+    """Load the Hugging Face text-classification pipeline on CPU."""
     try:
         import torch
         from transformers import pipeline as hf_pipeline
@@ -143,15 +139,12 @@ def _load_transformers_pipeline(model_name: str):
             "Loading sentiment model %s (first run downloads ~500 MB)",
             model_name,
         )
-        pipe = hf_pipeline(
+        return hf_pipeline(
             "text-classification",
             model=model_name,
             dtype=torch.float32,
             device="cpu",
         )
-        _hf_pipe = pipe
-        _hf_model_name = model_name
-        return pipe
     except Exception as exc:
         raise SentimentError(
             "load",
@@ -159,6 +152,35 @@ def _load_transformers_pipeline(model_name: str):
             "The first run downloads approximately 500 MB. "
             f"Error: {exc}",
         ) from exc
+
+
+def _load_transformers_pipeline(model_name: str):
+    """Return a cached HF text-classification pipeline, loading once per process."""
+    global _hf_pipe, _hf_model_name, _st_cached_loader
+
+    if _hf_pipe is not None and _hf_model_name == model_name:
+        return _hf_pipe
+
+    import sys
+
+    st_mod = sys.modules.get("streamlit")
+    use_st_cache = False
+    if st_mod is not None:
+        try:
+            use_st_cache = bool(st_mod.runtime.exists())
+        except Exception:
+            use_st_cache = False
+
+    if use_st_cache:
+        if _st_cached_loader is None:
+            _st_cached_loader = st_mod.cache_resource(show_spinner=False)(_build_transformers_pipeline)
+        pipe = _st_cached_loader(model_name)
+    else:
+        pipe = _build_transformers_pipeline(model_name)
+
+    _hf_pipe = pipe
+    _hf_model_name = model_name
+    return pipe
 
 
 def _predict_transformers(

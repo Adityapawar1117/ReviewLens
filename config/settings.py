@@ -43,7 +43,7 @@ class AppSettings(BaseModel):
     ollama_num_ctx: int = 8192
 
     groq_api_key: Optional[str] = None
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"
     groq_reasoning_effort: str = "low"
 
     google_api_key: Optional[str] = None
@@ -112,11 +112,32 @@ class AppSettings(BaseModel):
 _GLOBAL_SETTINGS: Optional[AppSettings] = None
 
 
+def _read_streamlit_secrets() -> Dict[str, Any]:
+    """Safely read root-level scalar keys from st.secrets when running in Streamlit."""
+    import sys
+
+    st = sys.modules.get("streamlit")
+    if st is None:
+        return {}
+    try:
+        secrets = getattr(st, "secrets", None)
+        if secrets is None:
+            return {}
+        out: Dict[str, Any] = {}
+        for k in list(secrets.keys()):
+            val = secrets[k]
+            if isinstance(val, (str, int, float, bool)):
+                out[str(k)] = val
+        return out
+    except Exception:
+        return {}
+
+
 def load_settings(
     env_file: Optional[Union[str, Path]] = None,
     env_dict: Optional[Dict[str, Any]] = None,
 ) -> AppSettings:
-    """Load settings from a dictionary, explicit file, or default .env / os.environ."""
+    """Load settings from a dictionary, explicit file, or default .env / st.secrets / os.environ."""
     data: Dict[str, Any] = {}
     if env_dict is not None:
         data.update(env_dict)
@@ -129,6 +150,7 @@ def load_settings(
         default_env = Path(".env")
         if default_env.is_file():
             data.update(dotenv.dotenv_values(default_env))
+        data.update(_read_streamlit_secrets())
         data.update(os.environ)
 
     return AppSettings(**data)

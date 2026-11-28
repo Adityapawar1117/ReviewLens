@@ -36,7 +36,7 @@ def test_env_example_loads_and_strips_comments(monkeypatch):
     assert settings.ollama_base_url == "http://localhost:11434"
     assert settings.ollama_model == "llama3.1:8b"
     assert settings.groq_api_key is None
-    assert settings.groq_model == "llama-3.3-70b-versatile"
+    assert settings.groq_model == "openai/gpt-oss-120b"
     assert settings.google_api_key is None
     assert settings.gemini_model == "gemini-2.5-flash"
     assert settings.sentiment_backend == "transformers"

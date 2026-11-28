@@ -19,6 +19,7 @@ def get_llm(
     model: Optional[str] = None,
     temperature: float = 0.0,
     timeout: int = 120,
+    api_key: Optional[str] = None,
     **kwargs: Any,
 ) -> Any:
     """Instantiate and return a configured LangChain chat model.
@@ -65,8 +66,8 @@ def get_llm(
 
     elif prov == "groq":
         target_model = model or settings.groq_model
-        api_key = settings.groq_api_key
-        if not api_key:
+        resolved_key = api_key if api_key is not None else settings.groq_api_key
+        if not resolved_key:
             raise ValueError(
                 "Groq API key not configured. Set GROQ_API_KEY in .env or environment."
             )
@@ -81,7 +82,7 @@ def get_llm(
         logger.info("Initializing ChatGroq: model=%s", target_model)
         groq_kwargs: dict[str, Any] = {
             "model": target_model,
-            "api_key": api_key,
+            "api_key": resolved_key,
             "temperature": temp,
             "timeout": timeout,
             "max_tokens": kwargs.pop("max_tokens", settings.llm_max_output_tokens),
@@ -95,8 +96,8 @@ def get_llm(
 
     elif prov == "gemini":
         target_model = model or settings.gemini_model
-        api_key = settings.google_api_key
-        if not api_key:
+        resolved_key = api_key if api_key is not None else settings.google_api_key
+        if not resolved_key:
             raise ValueError(
                 "Google Gemini API key not configured. Set GOOGLE_API_KEY in .env or environment."
             )
@@ -111,7 +112,7 @@ def get_llm(
         logger.info("Initializing ChatGoogleGenerativeAI: model=%s", target_model)
         return ChatGoogleGenerativeAI(
             model=target_model,
-            google_api_key=api_key,
+            google_api_key=resolved_key,
             temperature=temp,
             timeout=timeout,
             max_output_tokens=kwargs.pop("max_output_tokens", settings.llm_max_output_tokens),

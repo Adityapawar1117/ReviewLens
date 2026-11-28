@@ -1,0 +1,2477 @@
+{
+  "payload": {
+    "dataset_summary": {
+      "total_rows": 323,
+      "accepted_rows": 309,
+      "excluded_rows": 14,
+      "duplicate_rows": 6,
+      "excluded_reasons": {
+        "Rating must be between 1 and 5 (got 7)": 1,
+        "Empty review text (no letters or digits)": 2,
+        "Rating must be numeric (got 'five')": 1,
+        "Rating must be between 1 and 5 (got 0)": 1
+      },
+      "language_counts": {
+        "en": 312,
+        "id": 1,
+        "hi": 2,
+        "unknown": 4,
+        "af": 2,
+        "es": 1,
+        "so": 1
+      },
+      "pii_redactions": {
+        "EMAIL": 1,
+        "PHONE": 1,
+        "URL": 1,
+        "HANDLE": 1
+      },
+      "date_range": [
+        "2025-10-01",
+        "2026-09-30"
+      ],
+      "warnings": [
+        "Non-English reviews were excluded from sentiment and aspect analysis.",
+        "1 aspect(s) have low support (fewer than required mentions) and are excluded from priority quadrants: Customer service.",
+        "2 accepted review(s) have unknown sentiment."
+      ]
+    },
+    "kpis": {
+      "values": {
+        "dataset.total_rows": {
+          "key": "dataset.total_rows",
+          "label": "Total Reviews",
+          "value": 323,
+          "unit": "count",
+          "n": 323,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "dataset.accepted_rows": {
+          "key": "dataset.accepted_rows",
+          "label": "Accepted Reviews",
+          "value": 309,
+          "unit": "count",
+          "n": 323,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "dataset.excluded_rows": {
+          "key": "dataset.excluded_rows",
+          "label": "Excluded Reviews",
+          "value": 14,
+          "unit": "count",
+          "n": 323,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "dataset.duplicate_rows": {
+          "key": "dataset.duplicate_rows",
+          "label": "Duplicate Reviews",
+          "value": 6,
+          "unit": "count",
+          "n": 323,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "dataset.skipped_rows": {
+          "key": "dataset.skipped_rows",
+          "label": "Skipped Reviews",
+          "value": 3,
+          "unit": "count",
+          "n": 323,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "dataset.date_start": {
+          "key": "dataset.date_start",
+          "label": "Date Range Start",
+          "value": "2025-10-01",
+          "unit": "text",
+          "n": 323,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "dataset.date_end": {
+          "key": "dataset.date_end",
+          "label": "Date Range End",
+          "value": "2026-09-30",
+          "unit": "text",
+          "n": 323,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "rating.average": {
+          "key": "rating.average",
+          "label": "Average Rating",
+          "value": 3.2524271844660193,
+          "unit": "rating",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "rating.count.1": {
+          "key": "rating.count.1",
+          "label": "1-Star Reviews",
+          "value": 54,
+          "unit": "count",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "rating.pct.1": {
+          "key": "rating.pct.1",
+          "label": "1-Star Share",
+          "value": 17.475728155339805,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "rating.count.2": {
+          "key": "rating.count.2",
+          "label": "2-Star Reviews",
+          "value": 40,
+          "unit": "count",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "rating.pct.2": {
+          "key": "rating.pct.2",
+          "label": "2-Star Share",
+          "value": 12.944983818770227,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "rating.count.3": {
+          "key": "rating.count.3",
+          "label": "3-Star Reviews",
+          "value": 76,
+          "unit": "count",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "rating.pct.3": {
+          "key": "rating.pct.3",
+          "label": "3-Star Share",
+          "value": 24.59546925566343,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "rating.count.4": {
+          "key": "rating.count.4",
+          "label": "4-Star Reviews",
+          "value": 52,
+          "unit": "count",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "rating.pct.4": {
+          "key": "rating.pct.4",
+          "label": "4-Star Share",
+          "value": 16.828478964401295,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "rating.count.5": {
+          "key": "rating.count.5",
+          "label": "5-Star Reviews",
+          "value": 87,
+          "unit": "count",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "rating.pct.5": {
+          "key": "rating.pct.5",
+          "label": "5-Star Share",
+          "value": 28.155339805825243,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "sentiment.count.positive": {
+          "key": "sentiment.count.positive",
+          "label": "Positive Reviews",
+          "value": 138,
+          "unit": "count",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "sentiment.count.neutral": {
+          "key": "sentiment.count.neutral",
+          "label": "Neutral Reviews",
+          "value": 54,
+          "unit": "count",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "sentiment.count.negative": {
+          "key": "sentiment.count.negative",
+          "label": "Negative Reviews",
+          "value": 115,
+          "unit": "count",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "sentiment.count.unknown": {
+          "key": "sentiment.count.unknown",
+          "label": "Unknown Reviews",
+          "value": 2,
+          "unit": "count",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "sentiment.pct.positive": {
+          "key": "sentiment.pct.positive",
+          "label": "Positive Share",
+          "value": 44.95114006514658,
+          "unit": "percent",
+          "n": 307,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "sentiment.pct.neutral": {
+          "key": "sentiment.pct.neutral",
+          "label": "Neutral Share",
+          "value": 17.58957654723127,
+          "unit": "percent",
+          "n": 307,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "sentiment.pct.negative": {
+          "key": "sentiment.pct.negative",
+          "label": "Negative Share",
+          "value": 37.45928338762215,
+          "unit": "percent",
+          "n": 307,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "comparison.mean_rating.positive": {
+          "key": "comparison.mean_rating.positive",
+          "label": "Mean Rating for Positive Sentiment",
+          "value": 4.202898550724638,
+          "unit": "rating",
+          "n": 138,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "comparison.mean_rating.neutral": {
+          "key": "comparison.mean_rating.neutral",
+          "label": "Mean Rating for Neutral Sentiment",
+          "value": 2.8518518518518516,
+          "unit": "rating",
+          "n": 54,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "comparison.mean_rating.negative": {
+          "key": "comparison.mean_rating.negative",
+          "label": "Mean Rating for Negative Sentiment",
+          "value": 2.2869565217391306,
+          "unit": "rating",
+          "n": 115,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "method.min_support": {
+          "key": "method.min_support",
+          "label": "Minimum Support Mentions",
+          "value": 5,
+          "unit": "count",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.sound.mentions": {
+          "key": "aspect.sound.mentions",
+          "label": "Sound quality Mentions",
+          "value": 81,
+          "unit": "count",
+          "n": 81,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.sound.mention_pct": {
+          "key": "aspect.sound.mention_pct",
+          "label": "Sound quality Mention Share",
+          "value": 26.21359223300971,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.sound.positive_pct": {
+          "key": "aspect.sound.positive_pct",
+          "label": "Sound quality Positive Share",
+          "value": 59.25925925925926,
+          "unit": "percent",
+          "n": 81,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.sound.neutral_pct": {
+          "key": "aspect.sound.neutral_pct",
+          "label": "Sound quality Neutral Share",
+          "value": 23.45679012345679,
+          "unit": "percent",
+          "n": 81,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.sound.negative_pct": {
+          "key": "aspect.sound.negative_pct",
+          "label": "Sound quality Negative Share",
+          "value": 17.28395061728395,
+          "unit": "percent",
+          "n": 81,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.sound.negative_ci_low": {
+          "key": "aspect.sound.negative_ci_low",
+          "label": "Sound quality Negative Share CI Low",
+          "value": 10.584403877720137,
+          "unit": "percent",
+          "n": 81,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.sound.negative_ci_high": {
+          "key": "aspect.sound.negative_ci_high",
+          "label": "Sound quality Negative Share CI High",
+          "value": 26.94613751477123,
+          "unit": "percent",
+          "n": 81,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.sound.priority_pct": {
+          "key": "aspect.sound.priority_pct",
+          "label": "Sound quality Priority Score",
+          "value": 4.53074433656958,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.sound.avg_rating_with": {
+          "key": "aspect.sound.avg_rating_with",
+          "label": "Sound quality Average Rating (With)",
+          "value": 3.691358024691358,
+          "unit": "rating",
+          "n": 81,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.sound.avg_rating_without": {
+          "key": "aspect.sound.avg_rating_without",
+          "label": "Sound quality Average Rating (Without)",
+          "value": 3.0964912280701755,
+          "unit": "rating",
+          "n": 228,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.sound.rating_impact": {
+          "key": "aspect.sound.rating_impact",
+          "label": "Sound quality Rating Impact",
+          "value": 0.5948667966211825,
+          "unit": "rating",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.sound.quadrant": {
+          "key": "aspect.sound.quadrant",
+          "label": "Sound quality Quadrant",
+          "value": "protect_strength",
+          "unit": "text",
+          "n": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.sound.low_support": {
+          "key": "aspect.sound.low_support",
+          "label": "Sound quality Low Support",
+          "value": "no",
+          "unit": "text",
+          "n": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.battery.mentions": {
+          "key": "aspect.battery.mentions",
+          "label": "Battery life Mentions",
+          "value": 86,
+          "unit": "count",
+          "n": 86,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.battery.mention_pct": {
+          "key": "aspect.battery.mention_pct",
+          "label": "Battery life Mention Share",
+          "value": 27.831715210355988,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.battery.positive_pct": {
+          "key": "aspect.battery.positive_pct",
+          "label": "Battery life Positive Share",
+          "value": 24.41860465116279,
+          "unit": "percent",
+          "n": 86,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.battery.neutral_pct": {
+          "key": "aspect.battery.neutral_pct",
+          "label": "Battery life Neutral Share",
+          "value": 33.72093023255814,
+          "unit": "percent",
+          "n": 86,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.battery.negative_pct": {
+          "key": "aspect.battery.negative_pct",
+          "label": "Battery life Negative Share",
+          "value": 41.86046511627907,
+          "unit": "percent",
+          "n": 86,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.battery.negative_ci_low": {
+          "key": "aspect.battery.negative_ci_low",
+          "label": "Battery life Negative Share CI Low",
+          "value": 32.00145026690673,
+          "unit": "percent",
+          "n": 86,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.battery.negative_ci_high": {
+          "key": "aspect.battery.negative_ci_high",
+          "label": "Battery life Negative Share CI High",
+          "value": 52.41554364239606,
+          "unit": "percent",
+          "n": 86,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.battery.priority_pct": {
+          "key": "aspect.battery.priority_pct",
+          "label": "Battery life Priority Score",
+          "value": 11.650485436893204,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.battery.avg_rating_with": {
+          "key": "aspect.battery.avg_rating_with",
+          "label": "Battery life Average Rating (With)",
+          "value": 2.616279069767442,
+          "unit": "rating",
+          "n": 86,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.battery.avg_rating_without": {
+          "key": "aspect.battery.avg_rating_without",
+          "label": "Battery life Average Rating (Without)",
+          "value": 3.497757847533632,
+          "unit": "rating",
+          "n": 223,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.battery.rating_impact": {
+          "key": "aspect.battery.rating_impact",
+          "label": "Battery life Rating Impact",
+          "value": -0.8814787777661901,
+          "unit": "rating",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.battery.quadrant": {
+          "key": "aspect.battery.quadrant",
+          "label": "Battery life Quadrant",
+          "value": "fix_first",
+          "unit": "text",
+          "n": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.battery.low_support": {
+          "key": "aspect.battery.low_support",
+          "label": "Battery life Low Support",
+          "value": "no",
+          "unit": "text",
+          "n": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.comfort.mentions": {
+          "key": "aspect.comfort.mentions",
+          "label": "Comfort and fit Mentions",
+          "value": 70,
+          "unit": "count",
+          "n": 70,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.comfort.mention_pct": {
+          "key": "aspect.comfort.mention_pct",
+          "label": "Comfort and fit Mention Share",
+          "value": 22.653721682847895,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.comfort.positive_pct": {
+          "key": "aspect.comfort.positive_pct",
+          "label": "Comfort and fit Positive Share",
+          "value": 72.85714285714286,
+          "unit": "percent",
+          "n": 70,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.comfort.neutral_pct": {
+          "key": "aspect.comfort.neutral_pct",
+          "label": "Comfort and fit Neutral Share",
+          "value": 5.714285714285714,
+          "unit": "percent",
+          "n": 70,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.comfort.negative_pct": {
+          "key": "aspect.comfort.negative_pct",
+          "label": "Comfort and fit Negative Share",
+          "value": 21.428571428571427,
+          "unit": "percent",
+          "n": 70,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.comfort.negative_ci_low": {
+          "key": "aspect.comfort.negative_ci_low",
+          "label": "Comfort and fit Negative Share CI Low",
+          "value": 13.43870301710779,
+          "unit": "percent",
+          "n": 70,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.comfort.negative_ci_high": {
+          "key": "aspect.comfort.negative_ci_high",
+          "label": "Comfort and fit Negative Share CI High",
+          "value": 32.391186263478886,
+          "unit": "percent",
+          "n": 70,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.comfort.priority_pct": {
+          "key": "aspect.comfort.priority_pct",
+          "label": "Comfort and fit Priority Score",
+          "value": 4.854368932038835,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.comfort.avg_rating_with": {
+          "key": "aspect.comfort.avg_rating_with",
+          "label": "Comfort and fit Average Rating (With)",
+          "value": 3.557142857142857,
+          "unit": "rating",
+          "n": 70,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.comfort.avg_rating_without": {
+          "key": "aspect.comfort.avg_rating_without",
+          "label": "Comfort and fit Average Rating (Without)",
+          "value": 3.1631799163179917,
+          "unit": "rating",
+          "n": 239,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.comfort.rating_impact": {
+          "key": "aspect.comfort.rating_impact",
+          "label": "Comfort and fit Rating Impact",
+          "value": 0.39396294082486527,
+          "unit": "rating",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.comfort.quadrant": {
+          "key": "aspect.comfort.quadrant",
+          "label": "Comfort and fit Quadrant",
+          "value": "protect_strength",
+          "unit": "text",
+          "n": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.comfort.low_support": {
+          "key": "aspect.comfort.low_support",
+          "label": "Comfort and fit Low Support",
+          "value": "no",
+          "unit": "text",
+          "n": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.price.mentions": {
+          "key": "aspect.price.mentions",
+          "label": "Price and value Mentions",
+          "value": 68,
+          "unit": "count",
+          "n": 68,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.price.mention_pct": {
+          "key": "aspect.price.mention_pct",
+          "label": "Price and value Mention Share",
+          "value": 22.006472491909385,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.price.positive_pct": {
+          "key": "aspect.price.positive_pct",
+          "label": "Price and value Positive Share",
+          "value": 58.8235294117647,
+          "unit": "percent",
+          "n": 68,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.price.neutral_pct": {
+          "key": "aspect.price.neutral_pct",
+          "label": "Price and value Neutral Share",
+          "value": 32.35294117647059,
+          "unit": "percent",
+          "n": 68,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.price.negative_pct": {
+          "key": "aspect.price.negative_pct",
+          "label": "Price and value Negative Share",
+          "value": 8.823529411764707,
+          "unit": "percent",
+          "n": 68,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.price.negative_ci_low": {
+          "key": "aspect.price.negative_ci_low",
+          "label": "Price and value Negative Share CI Low",
+          "value": 4.106811531448934,
+          "unit": "percent",
+          "n": 68,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.price.negative_ci_high": {
+          "key": "aspect.price.negative_ci_high",
+          "label": "Price and value Negative Share CI High",
+          "value": 17.94376912314511,
+          "unit": "percent",
+          "n": 68,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.price.priority_pct": {
+          "key": "aspect.price.priority_pct",
+          "label": "Price and value Priority Score",
+          "value": 1.941747572815534,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.price.avg_rating_with": {
+          "key": "aspect.price.avg_rating_with",
+          "label": "Price and value Average Rating (With)",
+          "value": 3.6029411764705883,
+          "unit": "rating",
+          "n": 68,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.price.avg_rating_without": {
+          "key": "aspect.price.avg_rating_without",
+          "label": "Price and value Average Rating (Without)",
+          "value": 3.1535269709543567,
+          "unit": "rating",
+          "n": 241,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.price.rating_impact": {
+          "key": "aspect.price.rating_impact",
+          "label": "Price and value Rating Impact",
+          "value": 0.44941420551623157,
+          "unit": "rating",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.price.quadrant": {
+          "key": "aspect.price.quadrant",
+          "label": "Price and value Quadrant",
+          "value": "protect_strength",
+          "unit": "text",
+          "n": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.price.low_support": {
+          "key": "aspect.price.low_support",
+          "label": "Price and value Low Support",
+          "value": "no",
+          "unit": "text",
+          "n": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.delivery.mentions": {
+          "key": "aspect.delivery.mentions",
+          "label": "Delivery Mentions",
+          "value": 60,
+          "unit": "count",
+          "n": 60,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.delivery.mention_pct": {
+          "key": "aspect.delivery.mention_pct",
+          "label": "Delivery Mention Share",
+          "value": 19.41747572815534,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.delivery.positive_pct": {
+          "key": "aspect.delivery.positive_pct",
+          "label": "Delivery Positive Share",
+          "value": 16.666666666666668,
+          "unit": "percent",
+          "n": 60,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.delivery.neutral_pct": {
+          "key": "aspect.delivery.neutral_pct",
+          "label": "Delivery Neutral Share",
+          "value": 50.0,
+          "unit": "percent",
+          "n": 60,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.delivery.negative_pct": {
+          "key": "aspect.delivery.negative_pct",
+          "label": "Delivery Negative Share",
+          "value": 33.333333333333336,
+          "unit": "percent",
+          "n": 60,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.delivery.negative_ci_low": {
+          "key": "aspect.delivery.negative_ci_low",
+          "label": "Delivery Negative Share CI Low",
+          "value": 22.729261523522677,
+          "unit": "percent",
+          "n": 60,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.delivery.negative_ci_high": {
+          "key": "aspect.delivery.negative_ci_high",
+          "label": "Delivery Negative Share CI High",
+          "value": 45.9431335478803,
+          "unit": "percent",
+          "n": 60,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.delivery.priority_pct": {
+          "key": "aspect.delivery.priority_pct",
+          "label": "Delivery Priority Score",
+          "value": 6.472491909385114,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.delivery.avg_rating_with": {
+          "key": "aspect.delivery.avg_rating_with",
+          "label": "Delivery Average Rating (With)",
+          "value": 3.0166666666666666,
+          "unit": "rating",
+          "n": 60,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.delivery.avg_rating_without": {
+          "key": "aspect.delivery.avg_rating_without",
+          "label": "Delivery Average Rating (Without)",
+          "value": 3.3092369477911645,
+          "unit": "rating",
+          "n": 249,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.delivery.rating_impact": {
+          "key": "aspect.delivery.rating_impact",
+          "label": "Delivery Rating Impact",
+          "value": -0.2925702811244979,
+          "unit": "rating",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.delivery.quadrant": {
+          "key": "aspect.delivery.quadrant",
+          "label": "Delivery Quadrant",
+          "value": "monitor",
+          "unit": "text",
+          "n": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.delivery.low_support": {
+          "key": "aspect.delivery.low_support",
+          "label": "Delivery Low Support",
+          "value": "no",
+          "unit": "text",
+          "n": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.build.mentions": {
+          "key": "aspect.build.mentions",
+          "label": "Build quality Mentions",
+          "value": 50,
+          "unit": "count",
+          "n": 50,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.build.mention_pct": {
+          "key": "aspect.build.mention_pct",
+          "label": "Build quality Mention Share",
+          "value": 16.181229773462782,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.build.positive_pct": {
+          "key": "aspect.build.positive_pct",
+          "label": "Build quality Positive Share",
+          "value": 36.0,
+          "unit": "percent",
+          "n": 50,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.build.neutral_pct": {
+          "key": "aspect.build.neutral_pct",
+          "label": "Build quality Neutral Share",
+          "value": 42.0,
+          "unit": "percent",
+          "n": 50,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.build.negative_pct": {
+          "key": "aspect.build.negative_pct",
+          "label": "Build quality Negative Share",
+          "value": 22.0,
+          "unit": "percent",
+          "n": 50,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.build.negative_ci_low": {
+          "key": "aspect.build.negative_ci_low",
+          "label": "Build quality Negative Share CI Low",
+          "value": 12.753915970214418,
+          "unit": "percent",
+          "n": 50,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.build.negative_ci_high": {
+          "key": "aspect.build.negative_ci_high",
+          "label": "Build quality Negative Share CI High",
+          "value": 35.24154958125367,
+          "unit": "percent",
+          "n": 50,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.build.priority_pct": {
+          "key": "aspect.build.priority_pct",
+          "label": "Build quality Priority Score",
+          "value": 3.559870550161812,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.build.avg_rating_with": {
+          "key": "aspect.build.avg_rating_with",
+          "label": "Build quality Average Rating (With)",
+          "value": 3.2,
+          "unit": "rating",
+          "n": 50,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.build.avg_rating_without": {
+          "key": "aspect.build.avg_rating_without",
+          "label": "Build quality Average Rating (Without)",
+          "value": 3.2625482625482625,
+          "unit": "rating",
+          "n": 259,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.build.rating_impact": {
+          "key": "aspect.build.rating_impact",
+          "label": "Build quality Rating Impact",
+          "value": -0.06254826254826229,
+          "unit": "rating",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.build.quadrant": {
+          "key": "aspect.build.quadrant",
+          "label": "Build quality Quadrant",
+          "value": "low_priority",
+          "unit": "text",
+          "n": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.build.low_support": {
+          "key": "aspect.build.low_support",
+          "label": "Build quality Low Support",
+          "value": "no",
+          "unit": "text",
+          "n": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.connectivity.mentions": {
+          "key": "aspect.connectivity.mentions",
+          "label": "Connectivity Mentions",
+          "value": 62,
+          "unit": "count",
+          "n": 62,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.connectivity.mention_pct": {
+          "key": "aspect.connectivity.mention_pct",
+          "label": "Connectivity Mention Share",
+          "value": 20.06472491909385,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.connectivity.positive_pct": {
+          "key": "aspect.connectivity.positive_pct",
+          "label": "Connectivity Positive Share",
+          "value": 16.129032258064516,
+          "unit": "percent",
+          "n": 62,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.connectivity.neutral_pct": {
+          "key": "aspect.connectivity.neutral_pct",
+          "label": "Connectivity Neutral Share",
+          "value": 32.25806451612903,
+          "unit": "percent",
+          "n": 62,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.connectivity.negative_pct": {
+          "key": "aspect.connectivity.negative_pct",
+          "label": "Connectivity Negative Share",
+          "value": 51.61290322580645,
+          "unit": "percent",
+          "n": 62,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.connectivity.negative_ci_low": {
+          "key": "aspect.connectivity.negative_ci_low",
+          "label": "Connectivity Negative Share CI Low",
+          "value": 39.447459605660676,
+          "unit": "percent",
+          "n": 62,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.connectivity.negative_ci_high": {
+          "key": "aspect.connectivity.negative_ci_high",
+          "label": "Connectivity Negative Share CI High",
+          "value": 63.59014016175426,
+          "unit": "percent",
+          "n": 62,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.connectivity.priority_pct": {
+          "key": "aspect.connectivity.priority_pct",
+          "label": "Connectivity Priority Score",
+          "value": 10.35598705501618,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.connectivity.avg_rating_with": {
+          "key": "aspect.connectivity.avg_rating_with",
+          "label": "Connectivity Average Rating (With)",
+          "value": 3.064516129032258,
+          "unit": "rating",
+          "n": 62,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.connectivity.avg_rating_without": {
+          "key": "aspect.connectivity.avg_rating_without",
+          "label": "Connectivity Average Rating (Without)",
+          "value": 3.299595141700405,
+          "unit": "rating",
+          "n": 247,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.connectivity.rating_impact": {
+          "key": "aspect.connectivity.rating_impact",
+          "label": "Connectivity Rating Impact",
+          "value": -0.2350790126681468,
+          "unit": "rating",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.connectivity.quadrant": {
+          "key": "aspect.connectivity.quadrant",
+          "label": "Connectivity Quadrant",
+          "value": "monitor",
+          "unit": "text",
+          "n": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.connectivity.low_support": {
+          "key": "aspect.connectivity.low_support",
+          "label": "Connectivity Low Support",
+          "value": "no",
+          "unit": "text",
+          "n": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.customer_service.mentions": {
+          "key": "aspect.customer_service.mentions",
+          "label": "Customer service Mentions",
+          "value": 1,
+          "unit": "count",
+          "n": 1,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.customer_service.mention_pct": {
+          "key": "aspect.customer_service.mention_pct",
+          "label": "Customer service Mention Share",
+          "value": 0.32362459546925565,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.customer_service.positive_pct": {
+          "key": "aspect.customer_service.positive_pct",
+          "label": "Customer service Positive Share",
+          "value": 0.0,
+          "unit": "percent",
+          "n": 1,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.customer_service.neutral_pct": {
+          "key": "aspect.customer_service.neutral_pct",
+          "label": "Customer service Neutral Share",
+          "value": 100.0,
+          "unit": "percent",
+          "n": 1,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.customer_service.negative_pct": {
+          "key": "aspect.customer_service.negative_pct",
+          "label": "Customer service Negative Share",
+          "value": 0.0,
+          "unit": "percent",
+          "n": 1,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.customer_service.negative_ci_low": {
+          "key": "aspect.customer_service.negative_ci_low",
+          "label": "Customer service Negative Share CI Low",
+          "value": 0.0,
+          "unit": "percent",
+          "n": 1,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.customer_service.negative_ci_high": {
+          "key": "aspect.customer_service.negative_ci_high",
+          "label": "Customer service Negative Share CI High",
+          "value": 79.34506856227625,
+          "unit": "percent",
+          "n": 1,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.customer_service.priority_pct": {
+          "key": "aspect.customer_service.priority_pct",
+          "label": "Customer service Priority Score",
+          "value": 0.0,
+          "unit": "percent",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.customer_service.avg_rating_with": {
+          "key": "aspect.customer_service.avg_rating_with",
+          "label": "Customer service Average Rating (With)",
+          "value": 5.0,
+          "unit": "rating",
+          "n": 1,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.customer_service.avg_rating_without": {
+          "key": "aspect.customer_service.avg_rating_without",
+          "label": "Customer service Average Rating (Without)",
+          "value": 3.2467532467532467,
+          "unit": "rating",
+          "n": 308,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.customer_service.rating_impact": {
+          "key": "aspect.customer_service.rating_impact",
+          "label": "Customer service Rating Impact",
+          "value": 1.7532467532467533,
+          "unit": "rating",
+          "n": 309,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "aspect.customer_service.low_support": {
+          "key": "aspect.customer_service.low_support",
+          "label": "Customer service Low Support",
+          "value": "yes",
+          "unit": "text",
+          "n": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "method.sentiment_backend": {
+          "key": "method.sentiment_backend",
+          "label": "Sentiment Backend",
+          "value": "vader",
+          "unit": "text",
+          "n": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "method.sentiment_model": {
+          "key": "method.sentiment_model",
+          "label": "Sentiment Model",
+          "value": "vader",
+          "unit": "text",
+          "n": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "dataset.pii_redactions": {
+          "key": "dataset.pii_redactions",
+          "label": "PII Redactions",
+          "value": 4,
+          "unit": "count",
+          "n": 323,
+          "ci_low": null,
+          "ci_high": null
+        }
+      }
+    },
+    "aspects": [
+      {
+        "aspect_id": "sound",
+        "label": "Sound quality",
+        "mentions": 81,
+        "positive": 48,
+        "neutral": 19,
+        "negative": 14,
+        "mention_pct": 26.21359223300971,
+        "positive_pct": 59.25925925925926,
+        "neutral_pct": 23.45679012345679,
+        "negative_pct": 17.28395061728395,
+        "negative_ci_low": 10.584403877720137,
+        "negative_ci_high": 26.94613751477123,
+        "priority_pct": 4.53074433656958,
+        "avg_rating_with": 3.691358024691358,
+        "avg_rating_without": 3.0964912280701755,
+        "rating_impact": 0.5948667966211825,
+        "low_support": false,
+        "quadrant": "protect_strength",
+        "example_evidence_ids": [
+          "EV0056",
+          "EV0057",
+          "EV0058",
+          "EV0059",
+          "EV0060",
+          "EV0061",
+          "EV0062",
+          "EV0063",
+          "EV0064"
+        ]
+      },
+      {
+        "aspect_id": "battery",
+        "label": "Battery life",
+        "mentions": 86,
+        "positive": 21,
+        "neutral": 29,
+        "negative": 36,
+        "mention_pct": 27.831715210355988,
+        "positive_pct": 24.41860465116279,
+        "neutral_pct": 33.72093023255814,
+        "negative_pct": 41.86046511627907,
+        "negative_ci_low": 32.00145026690673,
+        "negative_ci_high": 52.41554364239606,
+        "priority_pct": 11.650485436893204,
+        "avg_rating_with": 2.616279069767442,
+        "avg_rating_without": 3.497757847533632,
+        "rating_impact": -0.8814787777661901,
+        "low_support": false,
+        "quadrant": "fix_first",
+        "example_evidence_ids": [
+          "EV0001",
+          "EV0002",
+          "EV0003",
+          "EV0004",
+          "EV0005",
+          "EV0006",
+          "EV0007",
+          "EV0008",
+          "EV0009"
+        ]
+      },
+      {
+        "aspect_id": "comfort",
+        "label": "Comfort and fit",
+        "mentions": 70,
+        "positive": 51,
+        "neutral": 4,
+        "negative": 15,
+        "mention_pct": 22.653721682847895,
+        "positive_pct": 72.85714285714286,
+        "neutral_pct": 5.714285714285714,
+        "negative_pct": 21.428571428571427,
+        "negative_ci_low": 13.43870301710779,
+        "negative_ci_high": 32.391186263478886,
+        "priority_pct": 4.854368932038835,
+        "avg_rating_with": 3.557142857142857,
+        "avg_rating_without": 3.1631799163179917,
+        "rating_impact": 0.39396294082486527,
+        "low_support": false,
+        "quadrant": "protect_strength",
+        "example_evidence_ids": [
+          "EV0019",
+          "EV0020",
+          "EV0021",
+          "EV0022",
+          "EV0023",
+          "EV0024",
+          "EV0025",
+          "EV0026",
+          "EV0027"
+        ]
+      },
+      {
+        "aspect_id": "price",
+        "label": "Price and value",
+        "mentions": 68,
+        "positive": 40,
+        "neutral": 22,
+        "negative": 6,
+        "mention_pct": 22.006472491909385,
+        "positive_pct": 58.8235294117647,
+        "neutral_pct": 32.35294117647059,
+        "negative_pct": 8.823529411764707,
+        "negative_ci_low": 4.106811531448934,
+        "negative_ci_high": 17.94376912314511,
+        "priority_pct": 1.941747572815534,
+        "avg_rating_with": 3.6029411764705883,
+        "avg_rating_without": 3.1535269709543567,
+        "rating_impact": 0.44941420551623157,
+        "low_support": false,
+        "quadrant": "protect_strength",
+        "example_evidence_ids": [
+          "EV0047",
+          "EV0048",
+          "EV0049",
+          "EV0050",
+          "EV0051",
+          "EV0052",
+          "EV0053",
+          "EV0054",
+          "EV0055"
+        ]
+      },
+      {
+        "aspect_id": "delivery",
+        "label": "Delivery",
+        "mentions": 60,
+        "positive": 10,
+        "neutral": 30,
+        "negative": 20,
+        "mention_pct": 19.41747572815534,
+        "positive_pct": 16.666666666666668,
+        "neutral_pct": 50.0,
+        "negative_pct": 33.333333333333336,
+        "negative_ci_low": 22.729261523522677,
+        "negative_ci_high": 45.9431335478803,
+        "priority_pct": 6.472491909385114,
+        "avg_rating_with": 3.0166666666666666,
+        "avg_rating_without": 3.3092369477911645,
+        "rating_impact": -0.2925702811244979,
+        "low_support": false,
+        "quadrant": "monitor",
+        "example_evidence_ids": [
+          "EV0038",
+          "EV0039",
+          "EV0040",
+          "EV0041",
+          "EV0042",
+          "EV0043",
+          "EV0044",
+          "EV0045",
+          "EV0046"
+        ]
+      },
+      {
+        "aspect_id": "build",
+        "label": "Build quality",
+        "mentions": 50,
+        "positive": 18,
+        "neutral": 21,
+        "negative": 11,
+        "mention_pct": 16.181229773462782,
+        "positive_pct": 36.0,
+        "neutral_pct": 42.0,
+        "negative_pct": 22.0,
+        "negative_ci_low": 12.753915970214418,
+        "negative_ci_high": 35.24154958125367,
+        "priority_pct": 3.559870550161812,
+        "avg_rating_with": 3.2,
+        "avg_rating_without": 3.2625482625482625,
+        "rating_impact": -0.06254826254826229,
+        "low_support": false,
+        "quadrant": "low_priority",
+        "example_evidence_ids": [
+          "EV0010",
+          "EV0011",
+          "EV0012",
+          "EV0013",
+          "EV0014",
+          "EV0015",
+          "EV0016",
+          "EV0017",
+          "EV0018"
+        ]
+      },
+      {
+        "aspect_id": "connectivity",
+        "label": "Connectivity",
+        "mentions": 62,
+        "positive": 10,
+        "neutral": 20,
+        "negative": 32,
+        "mention_pct": 20.06472491909385,
+        "positive_pct": 16.129032258064516,
+        "neutral_pct": 32.25806451612903,
+        "negative_pct": 51.61290322580645,
+        "negative_ci_low": 39.447459605660676,
+        "negative_ci_high": 63.59014016175426,
+        "priority_pct": 10.35598705501618,
+        "avg_rating_with": 3.064516129032258,
+        "avg_rating_without": 3.299595141700405,
+        "rating_impact": -0.2350790126681468,
+        "low_support": false,
+        "quadrant": "monitor",
+        "example_evidence_ids": [
+          "EV0028",
+          "EV0029",
+          "EV0030",
+          "EV0031",
+          "EV0032",
+          "EV0033",
+          "EV0034",
+          "EV0035",
+          "EV0036"
+        ]
+      },
+      {
+        "aspect_id": "customer_service",
+        "label": "Customer service",
+        "mentions": 1,
+        "positive": 0,
+        "neutral": 1,
+        "negative": 0,
+        "mention_pct": 0.32362459546925565,
+        "positive_pct": 0.0,
+        "neutral_pct": 100.0,
+        "negative_pct": 0.0,
+        "negative_ci_low": 0.0,
+        "negative_ci_high": 79.34506856227625,
+        "priority_pct": 0.0,
+        "avg_rating_with": 5.0,
+        "avg_rating_without": 3.2467532467532467,
+        "rating_impact": 1.7532467532467533,
+        "low_support": true,
+        "quadrant": null,
+        "example_evidence_ids": [
+          "EV0037"
+        ]
+      }
+    ],
+    "evidence_items": [
+      {
+        "evidence_id": "EV0001",
+        "review_id": "S0005",
+        "aspect_id": "battery",
+        "polarity": "positive",
+        "rating": 4.0,
+        "snippet": "The battery life is genuinely impressive"
+      },
+      {
+        "evidence_id": "EV0002",
+        "review_id": "S0102",
+        "aspect_id": "battery",
+        "polarity": "positive",
+        "rating": 5.0,
+        "snippet": "The battery life is genuinely impressive"
+      },
+      {
+        "evidence_id": "EV0003",
+        "review_id": "S0192",
+        "aspect_id": "battery",
+        "polarity": "positive",
+        "rating": 5.0,
+        "snippet": "The battery life is genuinely impressive"
+      },
+      {
+        "evidence_id": "EV0004",
+        "review_id": "S0063",
+        "aspect_id": "battery",
+        "polarity": "negative",
+        "rating": 2.0,
+        "snippet": "Battery died after a couple of weeks"
+      },
+      {
+        "evidence_id": "EV0005",
+        "review_id": "S0129",
+        "aspect_id": "battery",
+        "polarity": "negative",
+        "rating": 1.0,
+        "snippet": "Battery died after a couple of weeks"
+      },
+      {
+        "evidence_id": "EV0006",
+        "review_id": "S0130",
+        "aspect_id": "battery",
+        "polarity": "negative",
+        "rating": 2.0,
+        "snippet": "Battery died after a couple of weeks"
+      },
+      {
+        "evidence_id": "EV0007",
+        "review_id": "D019",
+        "aspect_id": "battery",
+        "polarity": "neutral",
+        "rating": 2.0,
+        "snippet": "Sound bahut accha hai lekin battery ek din bhi nahi chalti"
+      },
+      {
+        "evidence_id": "EV0008",
+        "review_id": "S0004",
+        "aspect_id": "battery",
+        "polarity": "neutral",
+        "rating": 5.0,
+        "snippet": "Battery lasts for days on a single charge"
+      },
+      {
+        "evidence_id": "EV0009",
+        "review_id": "S0017",
+        "aspect_id": "battery",
+        "polarity": "neutral",
+        "rating": 4.0,
+        "snippet": "Battery lasts for days on a single charge"
+      },
+      {
+        "evidence_id": "EV0010",
+        "review_id": "S0031",
+        "aspect_id": "build",
+        "polarity": "positive",
+        "rating": 4.0,
+        "snippet": "Build quality is excellent"
+      },
+      {
+        "evidence_id": "EV0011",
+        "review_id": "S0072",
+        "aspect_id": "build",
+        "polarity": "positive",
+        "rating": 1.0,
+        "snippet": "Build quality is excellent"
+      },
+      {
+        "evidence_id": "EV0012",
+        "review_id": "S0089",
+        "aspect_id": "build",
+        "polarity": "positive",
+        "rating": 5.0,
+        "snippet": "Build quality is excellent"
+      },
+      {
+        "evidence_id": "EV0013",
+        "review_id": "S0146",
+        "aspect_id": "build",
+        "polarity": "negative",
+        "rating": 3.0,
+        "snippet": "build quality is poor"
+      },
+      {
+        "evidence_id": "EV0014",
+        "review_id": "S0197",
+        "aspect_id": "build",
+        "polarity": "negative",
+        "rating": 3.0,
+        "snippet": "build quality is poor"
+      },
+      {
+        "evidence_id": "EV0015",
+        "review_id": "S0200",
+        "aspect_id": "build",
+        "polarity": "negative",
+        "rating": 1.0,
+        "snippet": "Build quality is poor"
+      },
+      {
+        "evidence_id": "EV0016",
+        "review_id": "S0012",
+        "aspect_id": "build",
+        "polarity": "neutral",
+        "rating": 3.0,
+        "snippet": "The build feels sturdy and premium"
+      },
+      {
+        "evidence_id": "EV0017",
+        "review_id": "S0052",
+        "aspect_id": "build",
+        "polarity": "neutral",
+        "rating": 5.0,
+        "snippet": "The build feels sturdy and premium"
+      },
+      {
+        "evidence_id": "EV0018",
+        "review_id": "S0085",
+        "aspect_id": "build",
+        "polarity": "neutral",
+        "rating": 2.0,
+        "snippet": "The plastic feels flimsy and cracked within a month"
+      },
+      {
+        "evidence_id": "EV0019",
+        "review_id": "S0029",
+        "aspect_id": "comfort",
+        "polarity": "positive",
+        "rating": 5.0,
+        "snippet": "Comfort is excellent for long trips"
+      },
+      {
+        "evidence_id": "EV0020",
+        "review_id": "S0053",
+        "aspect_id": "comfort",
+        "polarity": "positive",
+        "rating": 5.0,
+        "snippet": "Comfort is excellent for long trips"
+      },
+      {
+        "evidence_id": "EV0021",
+        "review_id": "S0054",
+        "aspect_id": "comfort",
+        "polarity": "positive",
+        "rating": 3.0,
+        "snippet": "Comfort is excellent for long trips"
+      },
+      {
+        "evidence_id": "EV0022",
+        "review_id": "S0011",
+        "aspect_id": "comfort",
+        "polarity": "negative",
+        "rating": 1.0,
+        "snippet": "Uncomfortable after about an hour"
+      },
+      {
+        "evidence_id": "EV0023",
+        "review_id": "S0020",
+        "aspect_id": "comfort",
+        "polarity": "negative",
+        "rating": 3.0,
+        "snippet": "uncomfortable after about an hour"
+      },
+      {
+        "evidence_id": "EV0024",
+        "review_id": "S0021",
+        "aspect_id": "comfort",
+        "polarity": "negative",
+        "rating": 3.0,
+        "snippet": "uncomfortable after about an hour"
+      },
+      {
+        "evidence_id": "EV0025",
+        "review_id": "S0134",
+        "aspect_id": "comfort",
+        "polarity": "neutral",
+        "rating": 3.0,
+        "snippet": "the headband is tight and gives me a headache"
+      },
+      {
+        "evidence_id": "EV0026",
+        "review_id": "S0182",
+        "aspect_id": "comfort",
+        "polarity": "neutral",
+        "rating": 3.0,
+        "snippet": "the headband is tight and gives me a headache"
+      },
+      {
+        "evidence_id": "EV0027",
+        "review_id": "S0221",
+        "aspect_id": "comfort",
+        "polarity": "neutral",
+        "rating": 3.0,
+        "snippet": "the headband is tight and gives me a headache"
+      },
+      {
+        "evidence_id": "EV0028",
+        "review_id": "S0018",
+        "aspect_id": "connectivity",
+        "polarity": "positive",
+        "rating": 3.0,
+        "snippet": "Bluetooth pairing is instant and stable"
+      },
+      {
+        "evidence_id": "EV0029",
+        "review_id": "S0021",
+        "aspect_id": "connectivity",
+        "polarity": "positive",
+        "rating": 3.0,
+        "snippet": "Bluetooth pairing is instant and stable"
+      },
+      {
+        "evidence_id": "EV0030",
+        "review_id": "S0035",
+        "aspect_id": "connectivity",
+        "polarity": "positive",
+        "rating": 5.0,
+        "snippet": "Bluetooth pairing is instant and stable"
+      },
+      {
+        "evidence_id": "EV0031",
+        "review_id": "S0046",
+        "aspect_id": "connectivity",
+        "polarity": "negative",
+        "rating": 3.0,
+        "snippet": "Bluetooth pairing works, nothing remarkable"
+      },
+      {
+        "evidence_id": "EV0032",
+        "review_id": "S0047",
+        "aspect_id": "connectivity",
+        "polarity": "negative",
+        "rating": 4.0,
+        "snippet": "Bluetooth pairing works, nothing remarkable"
+      },
+      {
+        "evidence_id": "EV0033",
+        "review_id": "S0088",
+        "aspect_id": "connectivity",
+        "polarity": "negative",
+        "rating": 3.0,
+        "snippet": "Bluetooth pairing works, nothing remarkable"
+      },
+      {
+        "evidence_id": "EV0034",
+        "review_id": "S0011",
+        "aspect_id": "connectivity",
+        "polarity": "neutral",
+        "rating": 1.0,
+        "snippet": "Noticeable latency and constant dropouts"
+      },
+      {
+        "evidence_id": "EV0035",
+        "review_id": "S0022",
+        "aspect_id": "connectivity",
+        "polarity": "neutral",
+        "rating": 3.0,
+        "snippet": "bluetooth keeps disconnecting"
+      },
+      {
+        "evidence_id": "EV0036",
+        "review_id": "S0067",
+        "aspect_id": "connectivity",
+        "polarity": "neutral",
+        "rating": 2.0,
+        "snippet": "Noticeable latency and constant dropouts"
+      },
+      {
+        "evidence_id": "EV0037",
+        "review_id": "D015",
+        "aspect_id": "customer_service",
+        "polarity": "neutral",
+        "rating": 5.0,
+        "snippet": "Call [PHONE] if the seller wants proof"
+      },
+      {
+        "evidence_id": "EV0038",
+        "review_id": "S0002",
+        "aspect_id": "delivery",
+        "polarity": "positive",
+        "rating": 5.0,
+        "snippet": "Shipping was fast and well handled"
+      },
+      {
+        "evidence_id": "EV0039",
+        "review_id": "S0029",
+        "aspect_id": "delivery",
+        "polarity": "positive",
+        "rating": 5.0,
+        "snippet": "Shipping was fast and well handled"
+      },
+      {
+        "evidence_id": "EV0040",
+        "review_id": "S0038",
+        "aspect_id": "delivery",
+        "polarity": "positive",
+        "rating": 5.0,
+        "snippet": "Shipping was fast and well handled"
+      },
+      {
+        "evidence_id": "EV0041",
+        "review_id": "D023",
+        "aspect_id": "delivery",
+        "polarity": "negative",
+        "rating": 3.0,
+        "snippet": "Delivery bahut late hui aur box damage tha"
+      },
+      {
+        "evidence_id": "EV0042",
+        "review_id": "S0039",
+        "aspect_id": "delivery",
+        "polarity": "negative",
+        "rating": 1.0,
+        "snippet": "It arrived damaged after slow shipping"
+      },
+      {
+        "evidence_id": "EV0043",
+        "review_id": "S0067",
+        "aspect_id": "delivery",
+        "polarity": "negative",
+        "rating": 2.0,
+        "snippet": "It arrived damaged after slow shipping"
+      },
+      {
+        "evidence_id": "EV0044",
+        "review_id": "S0001",
+        "aspect_id": "delivery",
+        "polarity": "neutral",
+        "rating": 4.0,
+        "snippet": "Delivery was quick and smooth"
+      },
+      {
+        "evidence_id": "EV0045",
+        "review_id": "S0020",
+        "aspect_id": "delivery",
+        "polarity": "neutral",
+        "rating": 3.0,
+        "snippet": "It arrived a day early"
+      },
+      {
+        "evidence_id": "EV0046",
+        "review_id": "S0034",
+        "aspect_id": "delivery",
+        "polarity": "neutral",
+        "rating": 3.0,
+        "snippet": "delivery was late by over a week"
+      },
+      {
+        "evidence_id": "EV0047",
+        "review_id": "S0064",
+        "aspect_id": "price",
+        "polarity": "positive",
+        "rating": 5.0,
+        "snippet": "Great value for the price"
+      },
+      {
+        "evidence_id": "EV0048",
+        "review_id": "S0115",
+        "aspect_id": "price",
+        "polarity": "positive",
+        "rating": 1.0,
+        "snippet": "Great value for the price"
+      },
+      {
+        "evidence_id": "EV0049",
+        "review_id": "S0163",
+        "aspect_id": "price",
+        "polarity": "positive",
+        "rating": 5.0,
+        "snippet": "Great value for the price"
+      },
+      {
+        "evidence_id": "EV0050",
+        "review_id": "S0079",
+        "aspect_id": "price",
+        "polarity": "negative",
+        "rating": 2.0,
+        "snippet": "Not good value at this price"
+      },
+      {
+        "evidence_id": "EV0051",
+        "review_id": "S0160",
+        "aspect_id": "price",
+        "polarity": "negative",
+        "rating": 3.0,
+        "snippet": "not good value at this price"
+      },
+      {
+        "evidence_id": "EV0052",
+        "review_id": "S0185",
+        "aspect_id": "price",
+        "polarity": "negative",
+        "rating": 3.0,
+        "snippet": "not good value at this price"
+      },
+      {
+        "evidence_id": "EV0053",
+        "review_id": "D003",
+        "aspect_id": "price",
+        "polarity": "neutral",
+        "rating": 1.0,
+        "snippet": "Too expensive for the quality"
+      },
+      {
+        "evidence_id": "EV0054",
+        "review_id": "S0001",
+        "aspect_id": "price",
+        "polarity": "neutral",
+        "rating": 4.0,
+        "snippet": "Very affordable for what you get"
+      },
+      {
+        "evidence_id": "EV0055",
+        "review_id": "S0009",
+        "aspect_id": "price",
+        "polarity": "neutral",
+        "rating": 5.0,
+        "snippet": "Very affordable for what you get"
+      },
+      {
+        "evidence_id": "EV0056",
+        "review_id": "D014",
+        "aspect_id": "sound",
+        "polarity": "positive",
+        "rating": 4.0,
+        "snippet": "Great sound"
+      },
+      {
+        "evidence_id": "EV0057",
+        "review_id": "S0026",
+        "aspect_id": "sound",
+        "polarity": "positive",
+        "rating": 5.0,
+        "snippet": "Excellent sound for everyday music"
+      },
+      {
+        "evidence_id": "EV0058",
+        "review_id": "S0095",
+        "aspect_id": "sound",
+        "polarity": "positive",
+        "rating": 5.0,
+        "snippet": "Excellent sound for everyday music"
+      },
+      {
+        "evidence_id": "EV0059",
+        "review_id": "D005",
+        "aspect_id": "sound",
+        "polarity": "negative",
+        "rating": 2.0,
+        "snippet": "The sound quality is disappointing"
+      },
+      {
+        "evidence_id": "EV0060",
+        "review_id": "S0075",
+        "aspect_id": "sound",
+        "polarity": "negative",
+        "rating": 3.0,
+        "snippet": "the sound quality is disappointing"
+      },
+      {
+        "evidence_id": "EV0061",
+        "review_id": "S0113",
+        "aspect_id": "sound",
+        "polarity": "negative",
+        "rating": 1.0,
+        "snippet": "The sound quality is disappointing"
+      },
+      {
+        "evidence_id": "EV0062",
+        "review_id": "D019",
+        "aspect_id": "sound",
+        "polarity": "neutral",
+        "rating": 2.0,
+        "snippet": "Sound bahut accha hai lekin battery ek din bhi nahi chalti"
+      },
+      {
+        "evidence_id": "EV0063",
+        "review_id": "D021",
+        "aspect_id": "sound",
+        "polarity": "neutral",
+        "rating": 5.0,
+        "snippet": "Sound quality ekdam mast hai, bass bhi badhiya"
+      },
+      {
+        "evidence_id": "EV0064",
+        "review_id": "S0016",
+        "aspect_id": "sound",
+        "polarity": "neutral",
+        "rating": 1.0,
+        "snippet": "The sound is muddy at high volume"
+      }
+    ],
+    "business_context": {
+      "product_name": "Aura Sound X1",
+      "category": "Wireless Headphones",
+      "report_type": "executive"
+    },
+    "method_notes": {
+      "sentiment_backend": "vader",
+      "sentiment_model": "vader",
+      "sentiment_labels_source": "pretrained model applied to review text only",
+      "aspect_method": "keyword lexicon + clause-level sentiment",
+      "min_support": 5,
+      "ci_method": "Wilson 95%",
+      "llm_disclosure": "Pre-generated demonstration report (zero live LLM calls)."
+    }
+  },
+  "outline": {
+    "sections": [
+      {
+        "section_id": "executive_summary",
+        "title": "Executive Summary",
+        "purpose": "Summarize executive summary from verified customer review evidence.",
+        "kpi_refs": [
+          "dataset.total_rows",
+          "dataset.accepted_rows",
+          "rating.average",
+          "sentiment.pct.positive",
+          "sentiment.pct.negative"
+        ],
+        "aspect_ids": [],
+        "evidence_ids": []
+      },
+      {
+        "section_id": "dataset_overview",
+        "title": "Dataset Overview",
+        "purpose": "Summarize dataset overview from verified customer review evidence.",
+        "kpi_refs": [
+          "dataset.total_rows",
+          "dataset.accepted_rows",
+          "rating.average",
+          "sentiment.pct.positive",
+          "sentiment.pct.negative"
+        ],
+        "aspect_ids": [],
+        "evidence_ids": []
+      },
+      {
+        "section_id": "sentiment_distribution",
+        "title": "Sentiment Distribution",
+        "purpose": "Summarize sentiment distribution from verified customer review evidence.",
+        "kpi_refs": [
+          "dataset.total_rows",
+          "dataset.accepted_rows",
+          "rating.average",
+          "sentiment.pct.positive",
+          "sentiment.pct.negative"
+        ],
+        "aspect_ids": [],
+        "evidence_ids": []
+      },
+      {
+        "section_id": "rating_analysis",
+        "title": "Rating Analysis",
+        "purpose": "Summarize rating analysis from verified customer review evidence.",
+        "kpi_refs": [
+          "dataset.total_rows",
+          "dataset.accepted_rows",
+          "rating.average",
+          "sentiment.pct.positive",
+          "sentiment.pct.negative"
+        ],
+        "aspect_ids": [],
+        "evidence_ids": []
+      },
+      {
+        "section_id": "positive_themes",
+        "title": "Positive Themes",
+        "purpose": "Summarize positive themes from verified customer review evidence.",
+        "kpi_refs": [
+          "dataset.total_rows",
+          "dataset.accepted_rows",
+          "rating.average",
+          "sentiment.pct.positive",
+          "sentiment.pct.negative"
+        ],
+        "aspect_ids": [],
+        "evidence_ids": []
+      },
+      {
+        "section_id": "negative_themes",
+        "title": "Negative Themes",
+        "purpose": "Summarize negative themes from verified customer review evidence.",
+        "kpi_refs": [
+          "dataset.total_rows",
+          "dataset.accepted_rows",
+          "rating.average",
+          "sentiment.pct.positive",
+          "sentiment.pct.negative"
+        ],
+        "aspect_ids": [],
+        "evidence_ids": []
+      },
+      {
+        "section_id": "aspect_priority",
+        "title": "Aspect Priority",
+        "purpose": "Summarize aspect priority from verified customer review evidence.",
+        "kpi_refs": [
+          "dataset.total_rows",
+          "dataset.accepted_rows",
+          "rating.average",
+          "sentiment.pct.positive",
+          "sentiment.pct.negative"
+        ],
+        "aspect_ids": [],
+        "evidence_ids": []
+      },
+      {
+        "section_id": "risks_and_investigation",
+        "title": "Risks And Investigation",
+        "purpose": "Summarize risks and investigation from verified customer review evidence.",
+        "kpi_refs": [
+          "dataset.total_rows",
+          "dataset.accepted_rows",
+          "rating.average",
+          "sentiment.pct.positive",
+          "sentiment.pct.negative"
+        ],
+        "aspect_ids": [],
+        "evidence_ids": []
+      },
+      {
+        "section_id": "recommendations",
+        "title": "Recommendations",
+        "purpose": "Summarize recommendations from verified customer review evidence.",
+        "kpi_refs": [
+          "dataset.total_rows",
+          "dataset.accepted_rows",
+          "rating.average",
+          "sentiment.pct.positive",
+          "sentiment.pct.negative"
+        ],
+        "aspect_ids": [],
+        "evidence_ids": []
+      },
+      {
+        "section_id": "methodology_and_limitations",
+        "title": "Methodology And Limitations",
+        "purpose": "Summarize methodology and limitations from verified customer review evidence.",
+        "kpi_refs": [
+          "dataset.total_rows",
+          "dataset.accepted_rows",
+          "rating.average",
+          "sentiment.pct.positive",
+          "sentiment.pct.negative"
+        ],
+        "aspect_ids": [],
+        "evidence_ids": []
+      }
+    ]
+  },
+  "report": {
+    "sections": [
+      {
+        "section_id": "executive_summary",
+        "title": "Executive Summary",
+        "claims": [
+          {
+            "claim_id": "executive_summary-01",
+            "text": "Across [[kpi:dataset.accepted_rows]] accepted reviews (out of [[kpi:dataset.total_rows]] total rows), the average rating is [[kpi:rating.average]] stars.",
+            "claim_type": "observation",
+            "kpi_refs": [
+              "dataset.accepted_rows",
+              "dataset.total_rows",
+              "rating.average"
+            ],
+            "evidence_ids": []
+          },
+          {
+            "claim_id": "executive_summary-02",
+            "text": "Overall sentiment is [[kpi:sentiment.pct.positive]] positive and [[kpi:sentiment.pct.negative]] negative.",
+            "claim_type": "observation",
+            "kpi_refs": [
+              "sentiment.pct.positive",
+              "sentiment.pct.negative"
+            ],
+            "evidence_ids": []
+          }
+        ],
+        "dropped_claims_count": 0,
+        "warnings": []
+      },
+      {
+        "section_id": "dataset_overview",
+        "title": "Dataset Overview",
+        "claims": [
+          {
+            "claim_id": "dataset_overview-01",
+            "text": "The dataset contains [[kpi:dataset.total_rows]] raw rows, with [[kpi:dataset.accepted_rows]] accepted rows after validation and deduplication.",
+            "claim_type": "observation",
+            "kpi_refs": [
+              "dataset.total_rows",
+              "dataset.accepted_rows"
+            ],
+            "evidence_ids": []
+          }
+        ],
+        "dropped_claims_count": 0,
+        "warnings": []
+      },
+      {
+        "section_id": "sentiment_distribution",
+        "title": "Sentiment Distribution",
+        "claims": [
+          {
+            "claim_id": "sentiment_distribution-01",
+            "text": "Sentiment classification found [[kpi:sentiment.pct.positive]] positive and [[kpi:sentiment.pct.negative]] negative reviews.",
+            "claim_type": "observation",
+            "kpi_refs": [
+              "sentiment.pct.positive",
+              "sentiment.pct.negative"
+            ],
+            "evidence_ids": []
+          }
+        ],
+        "dropped_claims_count": 0,
+        "warnings": []
+      },
+      {
+        "section_id": "rating_analysis",
+        "title": "Rating Analysis",
+        "claims": [
+          {
+            "claim_id": "rating_analysis-01",
+            "text": "Customer ratings averaged [[kpi:rating.average]] stars across [[kpi:dataset.accepted_rows]] accepted reviews.",
+            "claim_type": "observation",
+            "kpi_refs": [
+              "rating.average",
+              "dataset.accepted_rows"
+            ],
+            "evidence_ids": []
+          }
+        ],
+        "dropped_claims_count": 0,
+        "warnings": []
+      },
+      {
+        "section_id": "positive_themes",
+        "title": "Positive Themes",
+        "claims": [
+          {
+            "claim_id": "positive_themes-01",
+            "text": "Positive feedback accounts for [[kpi:sentiment.pct.positive]] of accepted reviews, supporting an average rating of [[kpi:rating.average]] stars.",
+            "claim_type": "observation",
+            "kpi_refs": [
+              "sentiment.pct.positive",
+              "rating.average"
+            ],
+            "evidence_ids": []
+          }
+        ],
+        "dropped_claims_count": 0,
+        "warnings": []
+      },
+      {
+        "section_id": "negative_themes",
+        "title": "Negative Themes",
+        "claims": [
+          {
+            "claim_id": "negative_themes-01",
+            "text": "Negative sentiment accounts for [[kpi:sentiment.pct.negative]] of accepted reviews, highlighting recurring areas for product investigation.",
+            "claim_type": "observation",
+            "kpi_refs": [
+              "sentiment.pct.negative"
+            ],
+            "evidence_ids": []
+          }
+        ],
+        "dropped_claims_count": 0,
+        "warnings": []
+      },
+      {
+        "section_id": "aspect_priority",
+        "title": "Aspect Priority",
+        "claims": [
+          {
+            "claim_id": "aspect_priority-01",
+            "text": "The priority matrix compares aspect mention frequency against negative sentiment share across [[kpi:dataset.accepted_rows]] accepted reviews.",
+            "claim_type": "observation",
+            "kpi_refs": [
+              "dataset.accepted_rows"
+            ],
+            "evidence_ids": []
+          }
+        ],
+        "dropped_claims_count": 0,
+        "warnings": []
+      },
+      {
+        "section_id": "risks_and_investigation",
+        "title": "Risks And Investigation",
+        "claims": [
+          {
+            "claim_id": "risks_and_investigation-01",
+            "text": "Negative sentiment ([[kpi:sentiment.pct.negative]]) warrants targeted engineering and quality-assurance investigation.",
+            "claim_type": "interpretation",
+            "kpi_refs": [
+              "sentiment.pct.negative"
+            ],
+            "evidence_ids": []
+          }
+        ],
+        "dropped_claims_count": 0,
+        "warnings": []
+      },
+      {
+        "section_id": "recommendations",
+        "title": "Recommendations",
+        "claims": [
+          {
+            "claim_id": "recommendations-01",
+            "text": "Consider prioritizing high-frequency negative themes contributing to the [[kpi:sentiment.pct.negative]] negative sentiment share.",
+            "claim_type": "recommendation",
+            "kpi_refs": [
+              "sentiment.pct.negative"
+            ],
+            "evidence_ids": []
+          }
+        ],
+        "dropped_claims_count": 0,
+        "warnings": []
+      },
+      {
+        "section_id": "methodology_and_limitations",
+        "title": "Methodology And Limitations",
+        "claims": [
+          {
+            "claim_id": "methodology_and_limitations-01",
+            "text": "Sentiment labels were predicted from PII-redacted review text only, never from star ratings.",
+            "claim_type": "method",
+            "kpi_refs": [],
+            "evidence_ids": []
+          },
+          {
+            "claim_id": "methodology_and_limitations-02",
+            "text": "This pre-generated demonstration report reflects [[kpi:dataset.accepted_rows]] accepted reviews.",
+            "claim_type": "observation",
+            "kpi_refs": [
+              "dataset.accepted_rows"
+            ],
+            "evidence_ids": []
+          }
+        ],
+        "dropped_claims_count": 0,
+        "warnings": []
+      }
+    ],
+    "prompt_version": "2026-11-v9",
+    "llm_model": "unknown",
+    "warnings": [],
+    "dropped_claims_count": 0,
+    "needs_human_review": false
+  },
+  "verification": {
+    "total_claims": 12,
+    "verified": 12,
+    "flagged": 0,
+    "checks": [
+      {
+        "claim_id": "executive_summary-01",
+        "status": "verified",
+        "issues": []
+      },
+      {
+        "claim_id": "executive_summary-02",
+        "status": "verified",
+        "issues": []
+      },
+      {
+        "claim_id": "dataset_overview-01",
+        "status": "verified",
+        "issues": []
+      },
+      {
+        "claim_id": "sentiment_distribution-01",
+        "status": "verified",
+        "issues": []
+      },
+      {
+        "claim_id": "rating_analysis-01",
+        "status": "verified",
+        "issues": []
+      },
+      {
+        "claim_id": "positive_themes-01",
+        "status": "verified",
+        "issues": []
+      },
+      {
+        "claim_id": "negative_themes-01",
+        "status": "verified",
+        "issues": []
+      },
+      {
+        "claim_id": "aspect_priority-01",
+        "status": "verified",
+        "issues": []
+      },
+      {
+        "claim_id": "risks_and_investigation-01",
+        "status": "verified",
+        "issues": []
+      },
+      {
+        "claim_id": "recommendations-01",
+        "status": "verified",
+        "issues": []
+      },
+      {
+        "claim_id": "methodology_and_limitations-01",
+        "status": "verified",
+        "issues": []
+      },
+      {
+        "claim_id": "methodology_and_limitations-02",
+        "status": "verified",
+        "issues": []
+      }
+    ]
+  },
+  "manifest": {
+    "run_id": "run_ac603d8b9a2c",
+    "created_at": "2026-11-28T20:25:25.023387Z",
+    "dataset_sha256": "60102fe21d86d4d01318bc34e551eb3b42944dd5a2f6a002fcebdeb14ea81c4b",
+    "row_count": 323,
+    "column_mapping": {
+      "review_text": "review_text",
+      "rating": "rating",
+      "review_id": "review_id",
+      "product_name": "product_name",
+      "review_date": "review_date"
+    },
+    "filters": {},
+    "sentiment_backend": "vader",
+    "sentiment_model": "cardiffnlp/twitter-roberta-base-sentiment-latest",
+    "llm_provider": "groq",
+    "llm_model": "unknown",
+    "prompt_version": "2026-11-v9",
+    "thresholds": {
+      "min_aspect_mentions": 5.0,
+      "min_aspect_share": 0.01,
+      "priority_negative_pct_threshold": 25.0
+    },
+    "seeds": {
+      "langdetect": 0
+    },
+    "package_versions": {
+      "pandas": "3.0.6",
+      "pydantic": "2.13.5",
+      "langchain-core": "1.8.5",
+      "transformers": "5.20.2",
+      "torch": "2.14.1+cpu"
+    }
+  },
+  "structural_issues": []
+}

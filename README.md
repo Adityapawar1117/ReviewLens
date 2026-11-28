@@ -95,7 +95,7 @@ cp .env.example .env
      ```env
      LLM_PROVIDER=groq
      GROQ_API_KEY=gsk_your_api_key_here
-     GROQ_MODEL=llama-3.3-70b-versatile
+     GROQ_MODEL=openai/gpt-oss-120b
      ```
 
 3. **Google Gemini (Free Cloud Fallback)**

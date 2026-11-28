@@ -325,7 +325,7 @@ def run_pipeline(
     )
     inter_call_delay = config.effective_inter_call_delay()
 
-    tpd_limit = config.effective_tpd_limit()
+    tpd_limit = config.effective_tpd_limit() if config.cache_enabled else None
     daily_budget = DailyTokenBudget(config.cache_dir) if tpd_limit is not None else None
     if daily_budget is not None:
         estimated_report_tokens = 15000 + 11 * min(config.llm_max_output_tokens, 1000)
