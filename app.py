@@ -368,7 +368,29 @@ def main() -> None:
     with st.sidebar:
         st.markdown("<h3 style='color: #F5F5F5;'>1. Dataset Input</h3>", unsafe_allow_html=True)
 
-        prov = config.llm_provider.strip().lower()
+        _default_prov = config.llm_provider.strip().lower()
+        _provider_options = ["groq", "gemini"]
+        if _default_prov == "ollama":
+            _provider_options.insert(0, "ollama")
+        if st.session_state.get("llm_provider_choice") not in _provider_options:
+            st.session_state["llm_provider_choice"] = (
+                _default_prov if _default_prov in _provider_options else _provider_options[0]
+            )
+
+        def _on_provider_change() -> None:
+            # A key for one provider must never be sent to another.
+            st.session_state["visitor_api_key"] = ""
+
+        st.selectbox(
+            "LLM provider",
+            _provider_options,
+            key="llm_provider_choice",
+            on_change=_on_provider_change,
+            format_func=lambda p: {"groq": "Groq", "gemini": "Google Gemini", "ollama": "Ollama (local)"}.get(p, p),
+        )
+        prov = str(st.session_state["llm_provider_choice"]).strip().lower()
+        # Everything downstream (pipeline, manifest, disclosure, rate limits) reads config.llm_provider.
+        config = config.model_copy(update={"llm_provider": prov})
         if requires_external_consent(prov):
             st.warning(external_privacy_notice(prov), icon="🔒")
 

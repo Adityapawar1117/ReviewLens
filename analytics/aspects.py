@@ -233,10 +233,14 @@ def analyze_aspects(
             final_polarity = _resolve_majority_sentiment(sents)
             aspect_review_polarities[aspect_id][review_id] = final_polarity
 
-            # Select highest-confidence clause matching the winning polarity (earliest on ties)
+            # Select highest-confidence clause matching the winning polarity (earliest on ties)           
             winning_clauses = [item for item in clause_items if item[0] == final_polarity]
+            if not winning_clauses:
+                # Tie resolved to NEUTRAL but no clause is neutral:
+                # use the highest-confidence clause overall as the evidence snippet.
+                winning_clauses = clause_items
             best_item = max(winning_clauses, key=lambda item: (item[1], -item[3]))
-
+            
             all_mentions.append(
                 AspectMention(
                     review_id=review_id,
